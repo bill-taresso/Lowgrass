@@ -259,8 +259,11 @@ function renderTameio(){
     h+='<div class="panel"><h3>Όλα τα promo</h3><div class="order"><div class="h"><b>5 καφέδες, ο 6ος δώρο</b><span class="st">Μόνιμο</span></div></div>'+PROMOS.map(function(p){return '<div class="order"><div class="h"><b>'+esc(p.title)+'</b><span class="st '+(p.active?"":"s-done")+'">'+(p.active?"Ενεργό":"Κλειστό")+'</span></div><div class="lines">'+esc(p.body)+'</div><div class="acts"><button class="btn ghost small" data-act="prToggle" data-v="'+p.id+'">'+(p.active?"Κλείσιμο":"Άνοιγμα")+'</button><button class="btn ghost small" data-act="prDel" data-v="'+p.id+'">Διαγραφή</button></div></div>'}).join("")+'</div>';
   }
   if(ui.sub==="menu"){
-    h+='<div class="panel"><h3>Διαθεσιμότητα και τιμές</h3><p class="note" style="margin-top:0">Ξετσέκαρε ό,τι τελείωσε για να μη φαίνεται στον κατάλογο. Η τιμή αλλάζει μόλις βγεις από το πεδίο.</p>'+ALL.map(function(m){
-      return '<div class="line"><label class="chk" style="flex:1;display:flex;gap:10px;align-items:center"><input type="checkbox" data-act="mActive" data-v="'+esc(m.id)+'" '+(m.active?"checked":"")+' style="width:20px;height:20px;accent-color:var(--grass)"><span><b>'+esc(m.name)+'</b><br><span class="note">'+esc(m.cat)+'</span></span></label><input type="number" step="0.1" min="0" inputmode="decimal" data-act="mPrice" data-v="'+esc(m.id)+'" value="'+Number(m.price).toFixed(2)+'" aria-label="Τιμή: '+esc(m.name)+'" style="width:84px;border:2px solid var(--line);border-radius:10px;padding:8px;text-align:right"></div>';
+    var adm=me.role==="admin";
+    h+='<div class="panel"><h3>'+(adm?"Προϊόντα και τιμές":"Διαθεσιμότητα")+'</h3><p class="note" style="margin-top:0">Ξετσέκαρε ό,τι τελείωσε για να μη φαίνεται στον κατάλογο.'+(adm?" Πάτα «Αλλαγή» για όνομα, κατηγορία, περιγραφή και τιμή.":" Προϊόντα και τιμές τα αλλάζει μόνο ο διαχειριστής.")+'</p>'
+      +(adm?'<div class="acts" style="margin:0 0 8px"><button class="btn dark small" data-act="itemNew">Νέο προϊόν</button></div>':'')
+      +ALL.map(function(m){
+      return '<div class="line"><label class="chk" style="flex:1;display:flex;gap:10px;align-items:center;min-width:0"><input type="checkbox" data-act="mActive" data-v="'+esc(m.id)+'" '+(m.active?"checked":"")+' style="width:20px;height:20px;flex:none;accent-color:var(--grass)"><span><b>'+esc(m.name)+'</b><br><span class="note">'+esc(m.cat)+'</span></span></label><b style="font-variant-numeric:tabular-nums;white-space:nowrap">'+eur(m.price)+'</b>'+(adm?'<button class="btn ghost small" data-act="itemEdit" data-v="'+esc(m.id)+'">Αλλαγή</button>':'')+'</div>';
     }).join("")+'</div>';
   }
   if(ui.sub==="qr"){
@@ -269,6 +272,47 @@ function renderTameio(){
   h+='<div class="acts" style="margin-top:16px"><button class="btn ghost small" data-act="staffOut">Αποσύνδεση προσωπικού</button></div>';
   el.innerHTML=h;
   if(ui.sub==="qr")drawQR();
+}
+function openEdit(id){
+  var m=id?ALL.find(function(x){return x.id===id}):{cat:"",name:"",descr:"",price:0,coffee:false},cats=[];
+  if(!m)return;ALL.forEach(function(x){if(cats.indexOf(x.cat)<0)cats.push(x.cat)});
+  $("#sheet").innerHTML='<h2 id="sheetTitle">'+(id?"Αλλαγή προϊόντος":"Νέο προϊόν")+'</h2><form class="form" data-form="item" data-id="'+esc(id||"")+'" novalidate style="margin-top:12px">'
+    +'<label>Όνομα<input type="text" id="it-name" maxlength="80" value="'+esc(m.name)+'"></label>'
+    +'<label>Κατηγορία<input type="text" id="it-cat" list="it-cats" maxlength="40" value="'+esc(m.cat)+'"><datalist id="it-cats">'+cats.map(function(c){return '<option value="'+esc(c)+'">'}).join("")+'</datalist></label>'
+    +'<label>Περιγραφή<textarea id="it-descr" rows="2" maxlength="200">'+esc(m.descr||"")+'</textarea></label>'
+    +'<label>Τιμή σε €<input type="text" id="it-price" inputmode="decimal" value="'+Number(m.price).toFixed(2).replace(".",",")+'"></label>'
+    +'<label class="chk"><input type="checkbox" id="it-coffee" '+(m.coffee?"checked":"")+'><span>Είναι καφές και μετράει σφραγίδα</span></label>'
+    +'<div class="err" id="it-err" hidden></div>'
+    +'<div class="foot2"><button class="btn ghost" type="button" data-x="1">Άκυρο</button><button class="btn" type="submit">Αποθήκευση</button></div>'
+    +(id?'<div class="acts" style="margin-top:14px"><button class="btn ghost small" type="button" data-del="1">Διαγραφή προϊόντος</button></div>':'')+'</form>';
+  $("#sheetBg").hidden=false;
+  $("#sheet").onclick=function(e){
+    var b=e.target.closest("button");if(!b)return;
+    if(b.dataset.x)closeSheet();
+    else if(b.dataset.del){
+      if(b.dataset.sure){closeSheet();staffDo(function(){return sb.from("menu_items").delete().eq("id",id)}).then(loadMenu).then(function(){toast("Το προϊόν διαγράφηκε")})}
+      else{b.dataset.sure="1";b.textContent="Πάτα ξανά για οριστική διαγραφή"}
+    }
+  };
+}
+async function saveItem(id){
+  var er=$("#it-err");function fail(t){er.textContent=t;er.hidden=false}
+  var name=$("#it-name").value.trim(),cat=$("#it-cat").value.trim(),descr=$("#it-descr").value.trim(),price=parseFloat($("#it-price").value.replace(",",".")),coffee=$("#it-coffee").checked;
+  if(!name)return fail("Γράψε όνομα προϊόντος.");
+  if(!cat)return fail("Γράψε ή διάλεξε κατηγορία.");
+  if(isNaN(price)||price<0||price>999)return fail("Η τιμή δεν είναι σωστή.");
+  var row={name:name,cat:cat,descr:descr||null,price:Math.round(price*100)/100,coffee:coffee},r;
+  if(id)r=await sb.from("menu_items").update(row).eq("id",id).select();
+  else{
+    var same=ALL.filter(function(x){return x.cat===cat}),all=ALL.map(function(x){return x.sort});
+    row.id="n"+Date.now().toString(36);
+    row.sort=same.length?Math.max.apply(null,same.map(function(x){return x.sort}))+1:(Math.floor((all.length?Math.max.apply(null,all):0)/100)+1)*100;
+    row.groups=coffee?[{l:"Ζάχαρη",c:[["Σκέτος",0],["Μέτριος",0],["Γλυκός",0]],d:1}]:[];
+    r=await sb.from("menu_items").insert(row).select();
+  }
+  if(r.error)return fail(errMsg(r.error));
+  if(!r.data||!r.data.length)return fail("Δεν έχεις δικαίωμα να αλλάξεις τον κατάλογο.");
+  closeSheet();await loadTameio();await loadMenu();renderTameio();toast("Αποθηκεύτηκε");
 }
 function menuUrl(){return location.origin+location.pathname+"#menu"}
 function makeQR(){var q=window.qrcode(0,"H");q.addData(menuUrl());q.make();return q}
@@ -332,6 +376,8 @@ document.addEventListener("click",function(e){
   else if(a==="dec"){cart[v].qty--;if(cart[v].qty<1)cart.splice(v,1);saveCart();renderCart();renderBadge()}
   else if(a==="mode"||a==="when"){ui.note=($("#ord-note")||{}).value||"";ui[a]=v;renderCart()}
   else if(a==="place")place();
+  else if(a==="itemNew")openEdit(null);
+  else if(a==="itemEdit")openEdit(v);
   else if(a==="st")staffDo(function(){return sb.rpc("set_order_status",{p_id:+b.dataset.no,p_status:v})});
   else if(a==="prToggle"){var p=PROMOS.find(function(x){return String(x.id)===v});staffDo(function(){return sb.from("promos").update({active:!p.active}).eq("id",p.id)})}
   else if(a==="prDel")staffDo(function(){return sb.from("promos").delete().eq("id",+v)});
@@ -346,8 +392,7 @@ document.addEventListener("click",function(e){
 document.addEventListener("change",function(e){
   var a=e.target.dataset&&e.target.dataset.act,v=e.target.dataset&&e.target.dataset.v;
   if(a==="consent"&&me){sb.rpc("set_consent",{p_c_email:$("#opt-mail").checked,p_c_sms:$("#opt-sms").checked}).then(function(r){if(r.error)toast(errMsg(r.error));else{me=r.data;toast("Αποθηκεύτηκε")}})}
-  if(a==="mActive")staffDo(function(){return sb.from("menu_items").update({active:e.target.checked}).eq("id",v)}).then(loadMenu);
-  if(a==="mPrice"){var n=parseFloat(String(e.target.value).replace(",","."));if(isNaN(n)||n<0){toast("Η τιμή δεν είναι σωστή");return}staffDo(function(){return sb.from("menu_items").update({price:n}).eq("id",v)}).then(loadMenu)}
+  if(a==="mActive"){var on=e.target.checked;staffDo(function(){return sb.rpc("set_item_active",{p_id:v,p_active:on})}).then(loadMenu)}
 });
 document.addEventListener("submit",async function(e){
   e.preventDefault();if(busy)return;var f=e.target.dataset.form;
@@ -365,6 +410,7 @@ document.addEventListener("submit",async function(e){
     else{await loadMe();if(!me||!me.is_staff){ui.regErr=ERR.NOT_STAFF;await sb.auth.signOut();me=null;sessUser=null}else{ui.regErr="";await loadTameio()}}
     busy=false;renderTameio();
   }
+  if(f==="item"){busy=true;try{await saveItem(e.target.dataset.id||null)}catch(x){toast(errMsg(x))}busy=false}
   if(f==="promo"){var t=$("#pr-title").value.trim(),x=$("#pr-text").value.trim();if(!t){toast("Γράψε έναν τίτλο");return}staffDo(function(){return sb.from("promos").insert({title:t,body:x})}).then(function(){toast("Το promo δημοσιεύτηκε")})}
 });
 window.addEventListener("hashchange",route);

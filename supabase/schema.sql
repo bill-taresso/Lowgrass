@@ -193,3 +193,24 @@ grant execute on function public.save_profile(text, text, text, boolean, boolean
 grant execute on function public.set_consent(boolean, boolean) to authenticated;
 grant execute on function public.place_order(jsonb, text, text, text) to authenticated;
 grant execute on function public.set_order_status(bigint, text) to authenticated;
+
+-- 15/12/2026: ρόλοι (customer, staff, kitchen, admin). Προϊόντα και τιμές αλλάζει μόνο ο admin, το προσωπικό μόνο τη διαθεσιμότητα.
+alter table public.profiles add column role text not null default 'customer' check (role in ('customer','staff','kitchen','admin'));
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role = 'admin' from public.profiles where id = auth.uid()), false)
+$$;
+drop policy menu_staff_insert on public.menu_items;
+drop policy menu_staff_update on public.menu_items;
+drop policy menu_staff_delete on public.menu_items;
+create policy menu_admin_insert on public.menu_items for insert to authenticated with check (public.is_admin());
+create policy menu_admin_update on public.menu_items for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy menu_admin_delete on public.menu_items for delete to authenticated using (public.is_admin());
+create or replace function public.set_item_active(p_id text, p_active boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'NOT_STAFF'; end if;
+  update public.menu_items set active = coalesce(p_active, true) where id = p_id;
+end $$;
+revoke execute on function public.set_item_active(text, boolean) from public, anon;
+grant execute on function public.set_item_active(text, boolean) to authenticated;
