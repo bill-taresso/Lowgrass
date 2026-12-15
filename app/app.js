@@ -246,12 +246,13 @@ function renderTameio(){
   if(ui.sub==="qr")drawQR();
 }
 function menuUrl(){return location.origin+location.pathname+"#menu"}
-function makeQR(){var q=window.qrcode(0,"M");q.addData(menuUrl());q.make();return q}
+function makeQR(){var q=window.qrcode(0,"H");q.addData(menuUrl());q.make();return q}
+function qrLogo(n){var b=Math.round(n*0.26);if((n-b)%2)b++;var x=(n+4-b)/2;return '<rect x="'+x+'" y="'+x+'" width="'+b+'" height="'+b+'" fill="#fff"/><image href="logo.svg" x="'+(x+.6)+'" y="'+(x+.6)+'" width="'+(b-1.2)+'" height="'+(b-1.2)+'"/>'}
 function drawQR(){
   var box=$("#qrBox");if(!box)return;
   try{var q=makeQR(),n=q.getModuleCount(),p="";
     for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))p+="M"+(c+2)+" "+(r+2)+"h1v1h-1z";
-    box.innerHTML='<div class="cap">Σκάναρε για κατάλογο<br>και παραγγελία</div><svg viewBox="0 0 '+(n+4)+' '+(n+4)+'" role="img" aria-label="QR code καταλόγου"><rect width="100%" height="100%" fill="#fff"/><path d="'+p+'" fill="#14522e"/></svg><div class="note">low grass · Πανεπιστημίου 25</div>';
+    box.innerHTML='<div class="cap">Σκάναρε για κατάλογο<br>και παραγγελία</div><svg viewBox="0 0 '+(n+4)+' '+(n+4)+'" role="img" aria-label="QR code καταλόγου"><rect width="100%" height="100%" fill="#fff"/><path d="'+p+'" fill="#14522e"/>'+qrLogo(n)+'</svg><div class="note">low grass · Πανεπιστημίου 25</div>';
   }catch(e){box.innerHTML='<p class="err">Το QR δεν μπόρεσε να δημιουργηθεί.</p>'}
 }
 function download(name,href){var a=document.createElement("a");a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove()}
@@ -259,7 +260,10 @@ function qrDownload(){
   var q=makeQR(),n=q.getModuleCount(),s=24,m=4,cv=document.createElement("canvas");cv.width=cv.height=(n+m*2)*s;
   var x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.fillStyle="#14522e";
   for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))x.fillRect((c+m)*s,(r+m)*s,s,s);
-  download("low-grass-qr.png",cv.toDataURL("image/png"));
+  var b=Math.round(n*0.26);if((n-b)%2)b++;var o=(n+m*2-b)/2*s,w=b*s,img=new Image();
+  function done(){download("low-grass-qr.png",cv.toDataURL("image/png"))}
+  img.onload=function(){x.fillStyle="#fff";x.fillRect(o,o,w,w);var h=w*0.9,lw=h*359.4/388.6;x.drawImage(img,o+(w-lw)/2,o+(w-h)/2,lw,h);done()};
+  img.onerror=done;img.src="logo.svg";
 }
 function csvDownload(){
   function q(v){return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'}
@@ -360,7 +364,7 @@ function sizeGrass(){
   var d=Math.min(window.devicePixelRatio||1,2),seed=7;
   function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
   GW=r.width;GH=r.height;gc.width=GW*d;gc.height=GH*d;gx.setTransform(d,0,0,d,0,0);blades=[];
-  for(var x=-6;x<GW+6;x+=2.5+rnd()*3)blades.push({x:x,h:GH*(.3+rnd()*.7),w:2.5+rnd()*3,ph:rnd()*6.28,lean:(rnd()-.5)*16,col:rnd()<.05?"#ff8ac0":["#1d7a3c","#2c9a4c","#3fae5c","#64c97d"][Math.floor(rnd()*4)]});
+  for(var x=-6;x<GW+6;x+=2.5+rnd()*3)blades.push({x:x,h:GH*(.3+rnd()*.7),w:2.5+rnd()*3,ph:rnd()*6.28,lean:(rnd()-.5)*16,col:rnd()<.05?"#ff8ac0":["#3f8f1f","#57ad25","#73C92D","#93db5c"][Math.floor(rnd()*4)]});
   drawGrass(0);
 }
 function drawGrass(t){

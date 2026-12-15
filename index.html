@@ -13,7 +13,7 @@
 <style>
 :root{
   /* Ιδέα: ψηλά, στενά γράμματα σαν λεπίδες χόρτου πάνω σε βαθύ πράσινο· το ροζ μόνο εκεί που πατάς. Μία στήλη, σαν εφαρμογή κινητού. */
-  --grass:#14522e; --grass-2:#1d7a3c; --blade:#3fae5c; --pink:#ff8ac0; --pink-ink:#5a1036;
+  --grass:#14522e; --grass-2:#1d7a3c; --brand:#73C92D; --blade:#73C92D; --pink:#ff8ac0; --pink-ink:#5a1036;
   --paper:#f2f6ea; --card:#ffffff; --ink:#0f2417; --muted:#5b6f60; --line:#d5dfcb; --warn:#a4470b;
   --display:"Sofia Sans Extra Condensed","Arial Narrow",Impact,sans-serif;
   --body:"Commissioner","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -42,16 +42,15 @@ button{cursor:pointer}
 <style>
 .top{background:var(--grass);color:#fff}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;padding-bottom:12px}
-.logo{font-family:var(--display);font-weight:800;font-size:30px;line-height:1;letter-spacing:.02em;color:#fff;text-decoration:none;text-transform:lowercase}
-.logo i{font-style:normal;color:var(--pink)}
+.logo{display:block;width:48px;height:52px;background:var(--brand);-webkit-mask:url(logo.svg) center/contain no-repeat;mask:url(logo.svg) center/contain no-repeat}
 .status{font-size:13px;font-weight:600;display:flex;align-items:center;gap:7px}
 .status::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--pink)}
-.status.open::before{background:#8be29f}
+.status.open::before{background:var(--brand)}
 .demo{background:#fff3c9;color:#4d3b00;font-size:13px;text-align:center;padding:7px 14px}
 </style>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="#home">low grass<i>.</i></a>
+    <a class="logo" href="#home" aria-label="Low Grass, αρχική"></a>
     <span class="status" id="status">Δευ–Παρ ανοιχτά</span>
   </div>
 </header>
@@ -62,9 +61,10 @@ button{cursor:pointer}
 <!-- ΑΡΧΙΚΗ -->
 <style>
 .hero{background:var(--grass);color:#fff;position:relative;overflow:hidden}
-.hero .wrap{padding-top:34px;padding-bottom:120px;position:relative;z-index:1}
+.hero .wrap{padding-top:26px;padding-bottom:120px;position:relative;z-index:1}
+.hero-logo{width:min(54vw,250px);aspect-ratio:359.4/388.6;background:var(--brand);-webkit-mask:url(logo.svg) center/contain no-repeat;mask:url(logo.svg) center/contain no-repeat;margin:0 0 20px -8px}
 .hero .eyebrow{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#bfe7c8}
-.hero h1{font-size:clamp(58px,17vw,128px);margin:10px 0 16px}
+.hero h1{font-size:clamp(58px,17vw,128px);margin:10px 0 16px;overflow-wrap:anywhere}
 .hero h1 em{font-style:normal;color:var(--pink)}
 .hero p{max-width:34ch;font-size:18px;margin:0 0 22px;color:#e6f4e8}
 .hero .cta{display:flex;flex-wrap:wrap;gap:10px}
@@ -75,7 +75,7 @@ button{cursor:pointer}
 .promo p{margin:4px 0 0;font-weight:500}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0 0;padding:0;list-style:none;counter-reset:s}
 .steps li{background:var(--card);border-radius:16px;padding:14px;counter-increment:s}
-.steps li::before{content:counter(s);font-family:var(--display);font-weight:800;font-size:40px;line-height:1;color:var(--blade);display:block}
+.steps li::before{content:counter(s);font-family:var(--display);font-weight:800;font-size:40px;line-height:1;color:var(--grass-2);display:block}
 .steps b{display:block}
 .sec{padding:30px 0 6px}
 .sec h2{font-size:42px}
@@ -89,6 +89,7 @@ button{cursor:pointer}
 <section id="v-home" class="view">
   <div class="hero">
     <div class="wrap">
+      <div class="hero-logo" role="img" aria-label="Low Grass"></div>
       <div class="eyebrow">Coffee · Brunch · Ceremonies</div>
       <h1>Παράγγειλε πριν φτάσεις στη <em>στοά</em>.</h1>
       <p>Ο καφές σου σε περιμένει έτοιμος στην είσοδο της Στοάς Κοραή. Στους 5 καφέδες από την εφαρμογή, τον 6ο τον κερνάμε εμείς.</p>
@@ -154,7 +155,7 @@ button{cursor:pointer}
 .stampcard h2{font-size:38px}
 .stamps{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0 12px}
 .stamp{aspect-ratio:1;border-radius:50%;border:2px dashed #7fc592;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:24px;color:#7fc592}
-.stamp.on{background:#8be29f;border-style:solid;border-color:#8be29f;color:var(--grass)}
+.stamp.on{background:var(--brand);border-style:solid;border-color:var(--brand);color:var(--grass)}
 .stamp.gift{border-color:var(--pink);color:var(--pink);font-size:15px}
 .stamp.gift.on{background:var(--pink);color:var(--pink-ink)}
 .panel{background:var(--card);border-radius:18px;padding:16px;margin-top:12px}
@@ -269,7 +270,7 @@ button{cursor:pointer}
   <a href="#cart" data-tab="cart">Καλάθι<span class="badge" id="cartBadge" hidden>0</span></a>
 </nav>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="app/vendor/qrcode.js"></script>
 <script>
 (function(){
 "use strict";
@@ -560,14 +561,15 @@ function renderTameio(){
   el.innerHTML=h;
   if(ui.sub==="qr")drawQR();
 }
+function qrLogo(n){var b=Math.round(n*0.26);if((n-b)%2)b++;var x=(n+4-b)/2;return '<rect x="'+x+'" y="'+x+'" width="'+b+'" height="'+b+'" fill="#fff"/><image href="logo.svg" x="'+(x+.6)+'" y="'+(x+.6)+'" width="'+(b-1.2)+'" height="'+(b-1.2)+'"/>'}
 function drawQR(){
   var box=$("#qrBox");if(!box)return;
   try{
     if(window.qrcode.stringToBytesFuncs&&window.qrcode.stringToBytesFuncs["UTF-8"])window.qrcode.stringToBytes=window.qrcode.stringToBytesFuncs["UTF-8"];
-    var q=window.qrcode(0,"M");q.addData(S.qr||" ");q.make();
+    var q=window.qrcode(0,"H");q.addData(S.qr||" ");q.make();
     var n=q.getModuleCount(),p="";
     for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))p+="M"+(c+2)+" "+(r+2)+"h1v1h-1z";
-    box.innerHTML='<div class="cap">Σκάναρε για κατάλογο<br>και παραγγελία</div><svg viewBox="0 0 '+(n+4)+' '+(n+4)+'" role="img" aria-label="QR code καταλόγου"><rect width="100%" height="100%" fill="#fff"/><path d="'+p+'" fill="#14522e"/></svg><div class="note">low grass · Πανεπιστημίου 25</div>';
+    box.innerHTML='<div class="cap">Σκάναρε για κατάλογο<br>και παραγγελία</div><svg viewBox="0 0 '+(n+4)+' '+(n+4)+'" role="img" aria-label="QR code καταλόγου"><rect width="100%" height="100%" fill="#fff"/><path d="'+p+'" fill="#14522e"/>'+qrLogo(n)+'</svg><div class="note">low grass · Πανεπιστημίου 25</div>';
   }catch(e){box.innerHTML='<p class="err">Το QR δεν μπόρεσε να δημιουργηθεί. Δοκίμασε μικρότερη διεύθυνση.</p>'}
 }
 function copy(list){
@@ -632,7 +634,7 @@ function sizeGrass(){
   var d=Math.min(window.devicePixelRatio||1,2),seed=7;
   function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
   GW=r.width;GH=r.height;gc.width=GW*d;gc.height=GH*d;gx.setTransform(d,0,0,d,0,0);blades=[];
-  for(var x=-6;x<GW+6;x+=2.5+rnd()*3)blades.push({x:x,h:GH*(.3+rnd()*.7),w:2.5+rnd()*3,ph:rnd()*6.28,lean:(rnd()-.5)*16,col:rnd()<.05?"#ff8ac0":["#1d7a3c","#2c9a4c","#3fae5c","#64c97d"][Math.floor(rnd()*4)]});
+  for(var x=-6;x<GW+6;x+=2.5+rnd()*3)blades.push({x:x,h:GH*(.3+rnd()*.7),w:2.5+rnd()*3,ph:rnd()*6.28,lean:(rnd()-.5)*16,col:rnd()<.05?"#ff8ac0":["#3f8f1f","#57ad25","#73C92D","#93db5c"][Math.floor(rnd()*4)]});
   drawGrass(0);
 }
 function drawGrass(t){
