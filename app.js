@@ -108,7 +108,7 @@ function renderMenu(){
   $("#menuList").innerHTML=CATS.map(function(c,i){
     return '<div class="cat" id="cat'+i+'"><h2>'+esc(c)+'</h2>'+(NOTES[c]?'<p class="note" style="margin:-4px 0 8px">'+NOTES[c]+'</p>':'')+MENU.filter(function(m){return m.cat===c}).map(function(m){
       var from=(m.groups||[]).some(function(g){return g.c.some(function(x){return Number(x[1])>0})});
-      return '<div class="item"><div class="t"><b>'+esc(m.name)+'</b>'+(m.descr?'<span>'+esc(m.descr)+'</span>':'')+'</div><div class="p">'+(from?'από ':'')+eur(m.price)+'</div><button class="add" data-act="pick" data-v="'+esc(m.id)+'" aria-label="Προσθήκη: '+esc(m.name)+'">+</button></div>';
+      return '<div class="item">'+(m.image_url?'<img class="thumb" loading="lazy" alt="" src="'+esc(m.image_url)+'">':'')+'<div class="t"><b>'+esc(m.name)+'</b>'+(m.descr?'<span>'+esc(m.descr)+'</span>':'')+'</div><div class="p">'+(from?'από ':'')+eur(m.price)+'</div><button class="add" data-act="pick" data-v="'+esc(m.id)+'" aria-label="Προσθήκη: '+esc(m.name)+'">+</button></div>';
     }).join("")+'</div>';
   }).join("");
 }
@@ -118,7 +118,7 @@ function openSheet(id){
   var sel=G.map(function(g){return g.d||0});
   function extra(){return G.reduce(function(a,g,i){return a+Number(g.c[sel[i]][1])},0)}
   function draw(){
-    var h='<h2 id="sheetTitle">'+esc(m.name)+'</h2><div class="note">'+eur(Number(m.price)+extra())+'</div>';
+    var h=(m.image_url?'<img class="ph" alt="" src="'+esc(m.image_url)+'">':'')+'<h2 id="sheetTitle">'+esc(m.name)+'</h2><div class="note">'+eur(Number(m.price)+extra())+'</div>';
     G.forEach(function(g,i){h+='<div class="grp"><b>'+esc(g.l)+'</b><div class="seg three">'+g.c.map(function(x,n){return '<button data-g="'+i+'" data-n="'+n+'" aria-pressed="'+(sel[i]===n)+'">'+esc(x[0])+'</button>'}).join("")+'</div></div>'});
     h+='<div class="foot2"><button class="btn ghost" data-x="1">Άκυρο</button><button class="btn" data-ok="1">Στο καλάθι</button></div>';
     $("#sheet").innerHTML=h;
@@ -383,6 +383,8 @@ function openEdit(id){
     +'<label>Κατηγορία<input type="text" id="it-cat" list="it-cats" maxlength="40" value="'+esc(m.cat)+'"><datalist id="it-cats">'+cats.map(function(c){return '<option value="'+esc(c)+'">'}).join("")+'</datalist></label>'
     +'<label>Περιγραφή<textarea id="it-descr" rows="2" maxlength="200">'+esc(m.descr||"")+'</textarea></label>'
     +'<label>Τιμή σε €<input type="text" id="it-price" inputmode="decimal" value="'+Number(m.price).toFixed(2).replace(".",",")+'"></label>'
+    +'<label>Φωτογραφία'+(m.image_url?'<img class="ph" alt="" src="'+esc(m.image_url)+'" style="max-height:140px;margin:6px 0">':'')+'<input type="file" id="it-img" accept="image/*"></label>'
+    +(m.image_url?'<label class="chk"><input type="checkbox" id="it-noimg"><span>Αφαίρεση φωτογραφίας</span></label>':'')
     +'<label class="chk"><input type="checkbox" id="it-coffee" '+(m.coffee?"checked":"")+'><span>Είναι καφές και μετράει σφραγίδα</span></label>'
     +'<div class="err" id="it-err" hidden></div>'
     +'<div class="foot2"><button class="btn ghost" type="button" data-x="1">Άκυρο</button><button class="btn" type="submit">Αποθήκευση</button></div>'
@@ -397,6 +399,14 @@ function openEdit(id){
     }
   };
 }
+function shrink(file){
+  return new Promise(function(res,rej){
+    var u=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){var k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej(new Error("img"))},"image/jpeg",0.82)};
+    im.onerror=function(){URL.revokeObjectURL(u);rej(new Error("img"))};im.src=u;
+  });
+}
 async function saveItem(id){
   var er=$("#it-err");function fail(t){er.textContent=t;er.hidden=false}
   var name=$("#it-name").value.trim(),cat=$("#it-cat").value.trim(),descr=$("#it-descr").value.trim(),price=parseFloat($("#it-price").value.replace(",",".")),coffee=$("#it-coffee").checked;
@@ -404,10 +414,17 @@ async function saveItem(id){
   if(!cat)return fail("Γράψε ή διάλεξε κατηγορία.");
   if(isNaN(price)||price<0||price>999)return fail("Η τιμή δεν είναι σωστή.");
   var row={name:name,cat:cat,descr:descr||null,price:Math.round(price*100)/100,coffee:coffee},r;
+  var newId=id||"n"+Date.now().toString(36),f=($("#it-img").files||[])[0];
+  if(f){
+    var blob;try{blob=await shrink(f)}catch(x){return fail("Η φωτογραφία δεν διαβάστηκε. Δοκίμασε JPG ή PNG.")}
+    var path=newId+"-"+Date.now().toString(36)+".jpg",up=await sb.storage.from("menu").upload(path,blob,{contentType:"image/jpeg",upsert:true});
+    if(up.error)return fail("Η φωτογραφία δεν ανέβηκε: "+errMsg(up.error));
+    row.image_url=sb.storage.from("menu").getPublicUrl(path).data.publicUrl;
+  }else if($("#it-noimg")&&$("#it-noimg").checked)row.image_url=null;
   if(id)r=await sb.from("menu_items").update(row).eq("id",id).select();
   else{
     var same=ALL.filter(function(x){return x.cat===cat}),all=ALL.map(function(x){return x.sort});
-    row.id="n"+Date.now().toString(36);
+    row.id=newId;
     row.sort=same.length?Math.max.apply(null,same.map(function(x){return x.sort}))+1:(Math.floor((all.length?Math.max.apply(null,all):0)/100)+1)*100;
     row.groups=coffee?[{l:"Ζάχαρη",c:[["Σκέτος",0],["Μέτριος",0],["Γλυκός",0]],d:1}]:[];
     r=await sb.from("menu_items").insert(row).select();
