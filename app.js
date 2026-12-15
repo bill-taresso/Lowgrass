@@ -6,7 +6,7 @@ var NOTES={"Σοκολάτα":"Όλες οι σοκολάτες σερβίρον
 var STATUS={new:"Ελήφθη",making:"Ετοιμάζεται",ready:"Έτοιμη",done:"Παραδόθηκε",cancel:"Ακυρώθηκε"};
 var NEXT={new:"making",making:"ready",ready:"done"};
 var NEXTLBL={new:"Ξεκίνα",making:"Έτοιμη",ready:"Παραδόθηκε"};
-var ERR={NO_SESSION:"Η σύνδεση έληξε. Ξαναφόρτωσε τη σελίδα.",NO_PROFILE:"Χρειάζεται εγγραφή πριν την παραγγελία.",BAD_NAME:"Γράψε το όνομά σου.",BAD_PHONE:"Το κινητό θέλει 10 έως 15 ψηφία.",BAD_EMAIL:"Το email δεν φαίνεται σωστό.",ITEM_UNAVAILABLE:"Κάποιο είδος δεν είναι διαθέσιμο αυτή τη στιγμή. Βγάλ' το από το καλάθι.",TOO_MANY_OPEN:"Έχεις ήδη 5 ανοιχτές παραγγελίες.",BAD_CART:"Το καλάθι είναι άδειο ή πολύ μεγάλο.",NOT_STAFF:"Ο λογαριασμός δεν έχει πρόσβαση στο ταμείο.",ORDER_CLOSED:"Η παραγγελία έχει ήδη κλείσει.","Invalid login":"Λάθος email ή κωδικός.","already registered":"Υπάρχει ήδη λογαριασμός με αυτό το email. Πάτα «Έχω ήδη λογαριασμό».","Password should be":"Ο κωδικός θέλει τουλάχιστον 6 χαρακτήρες.","Email not confirmed":"Το email δεν έχει επιβεβαιωθεί ακόμα.","not authorized":"Η αποστολή email δεν έχει ρυθμιστεί ακόμα. Ζήτα νέο κωδικό στο ταμείο.","Error sending":"Το email δεν στάλθηκε. Δοκίμασε ξανά σε λίγο.","should be different":"Ο νέος κωδικός πρέπει να είναι διαφορετικός από τον παλιό.","rate limit":"Πολλές προσπάθειες. Δοκίμασε ξανά σε λίγα λεπτά.","Signups not allowed":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα.","Anonymous sign-ins are disabled":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα."};
+var ERR={NO_SESSION:"Η σύνδεση έληξε. Ξαναφόρτωσε τη σελίδα.",NO_PROFILE:"Χρειάζεται εγγραφή πριν την παραγγελία.",BAD_NAME:"Γράψε το όνομά σου.",BAD_PHONE:"Το κινητό θέλει 10 έως 15 ψηφία.",BAD_EMAIL:"Το email δεν φαίνεται σωστό.",ITEM_UNAVAILABLE:"Κάποιο είδος δεν είναι διαθέσιμο αυτή τη στιγμή. Βγάλ' το από το καλάθι.",SHOP_CLOSED:"Είμαστε κλειστά τώρα. Παραγγελίες Δευτέρα έως Παρασκευή, 07:00 με 18:00.",TOO_MANY_OPEN:"Έχεις ήδη 5 ανοιχτές παραγγελίες.",BAD_CART:"Το καλάθι είναι άδειο ή πολύ μεγάλο.",NOT_STAFF:"Ο λογαριασμός δεν έχει πρόσβαση στο ταμείο.",ORDER_CLOSED:"Η παραγγελία έχει ήδη κλείσει.","Invalid login":"Λάθος email ή κωδικός.","already registered":"Υπάρχει ήδη λογαριασμός με αυτό το email. Πάτα «Έχω ήδη λογαριασμό».","Password should be":"Ο κωδικός θέλει τουλάχιστον 6 χαρακτήρες.","Email not confirmed":"Το email δεν έχει επιβεβαιωθεί ακόμα.","not authorized":"Η αποστολή email δεν έχει ρυθμιστεί ακόμα. Ζήτα νέο κωδικό στο ταμείο.","Error sending":"Το email δεν στάλθηκε. Δοκίμασε ξανά σε λίγο.","should be different":"Ο νέος κωδικός πρέπει να είναι διαφορετικός από τον παλιό.","rate limit":"Πολλές προσπάθειες. Δοκίμασε ξανά σε λίγα λεπτά.","Signups not allowed":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα.","Anonymous sign-ins are disabled":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα."};
 
 var sb=null,me=null,ALL=[],MENU=[],CATS=[],PROMOS=[],myOrders=[],T={orders:[],customers:[],mats:[],margins:[],recipes:[]},cart=[],busy=false,ready=false,bootErr="";
 var sessUser=null;
@@ -79,7 +79,23 @@ function addLine(id,sel){
 
 /* ---------- Αρχική ---------- */
 function promoHTML(){return PROMOS.filter(function(p){return p.active}).map(function(p){return '<div class="promo"><h3>'+esc(p.title)+'</h3><p>'+esc(p.body)+'</p></div>'}).join("")}
-function renderStatus(){var d=new Date().getDay(),open=d>=1&&d<=5,s=$("#status");s.textContent=open?"Ανοιχτά σήμερα":"Κλειστά σήμερα · ανοίγουμε Δευτέρα";s.classList.toggle("open",open)}
+var SET={hours:{days:[1,2,3,4,5],open:"07:00",close:"18:00"},force:false};
+var DAYN={1:"Δευτέρα",2:"Τρίτη",3:"Τετάρτη",4:"Πέμπτη",5:"Παρασκευή",6:"Σάββατο",7:"Κυριακή"};
+function mins(t){var a=String(t).split(":");return +a[0]*60+ +a[1]}
+function athens(){
+  var o={};new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Athens",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date()).forEach(function(x){o[x.type]=x.value});
+  return{d:{Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7}[o.weekday],m:(+o.hour%24)*60+ +o.minute};
+}
+function shopState(){
+  var H=SET.hours,n=athens(),today=H.days.indexOf(n.d)>=0;
+  if(today&&n.m>=mins(H.open)&&n.m<mins(H.close))return{open:true,text:"Ανοιχτά τώρα · έως "+H.close};
+  if(today&&n.m<mins(H.open))return{open:false,text:"Κλειστά τώρα · ανοίγουμε στις "+H.open};
+  for(var k=1;k<=7;k++){var d=(n.d-1+k)%7+1;if(H.days.indexOf(d)>=0)return{open:false,text:"Κλειστά τώρα · ανοίγουμε "+(k===1?"αύριο":DAYN[d])+" "+H.open}}
+  return{open:false,text:"Κλειστά"};
+}
+function canOrder(){return SET.force||shopState().open}
+async function loadSettings(){var r=await sb.from("settings").select("*");if(r.error)return;r.data.forEach(function(x){if(x.key==="hours"&&x.value&&x.value.days)SET.hours=x.value;if(x.key==="force_open")SET.force=x.value===true})}
+function renderStatus(){var st=shopState(),s=$("#status");s.textContent=st.text;s.classList.toggle("open",st.open)}
 function renderHome(){
   $("#homePromos").innerHTML='<div class="promo"><h3>5 καφέδες, ο 6ος δώρο</h3><p>Κάθε καφές που παραγγέλνεις από την εφαρμογή είναι μία σφραγίδα.</p></div>'+promoHTML();
   renderStatus();
@@ -216,6 +232,7 @@ function renderCart(){
     +'<div><b>Πότε περνάς;</b><div class="seg three" style="margin-top:6px">'+["Το συντομότερο","Σε 10 λεπτά","Σε 20 λεπτά"].map(function(w){return '<button data-act="when" data-v="'+w+'" aria-pressed="'+(ui.when===w)+'">'+w+'</button>'}).join("")+'</div></div>'
     +'<label>Σχόλιο<textarea id="ord-note" rows="2" maxlength="200" placeholder="π.χ. χωρίς καπάκι">'+esc(ui.note)+'</textarea></label></div>';
   if(me&&me.is_staff)h+='<div class="panel"><p class="note">Είσαι συνδεδεμένος ως προσωπικό. Οι παραγγελίες γίνονται από λογαριασμό πελάτη.</p></div>';
+  else if(me&&!canOrder())h+='<div class="panel"><p style="margin:0"><b>Είμαστε κλειστά τώρα.</b> Δεχόμαστε παραγγελίες Δευτέρα έως Παρασκευή, '+SET.hours.open+' με '+SET.hours.close+'. Το καλάθι σου θα σε περιμένει.</p></div>';
   else if(me)h+='<div class="panel"><p style="margin:0 0 10px">Παραγγελία ως <b>'+esc(me.name)+'</b>. Πληρώνεις στο ταμείο όταν παραλάβεις.</p>'+(ui.regErr?'<div class="err" style="margin-bottom:8px">'+esc(ui.regErr)+'</div>':'')+'<button class="btn dark" style="width:100%" data-act="place">Στείλε την παραγγελία · '+eur(t.total)+'</button></div>';
   else h+='<div class="panel"><h3>'+(ui.login&&!sessUser?"Σύνδεση για να παραγγείλεις":"Γράψου για να παραγγείλεις")+'</h3><p class="note" style="margin-top:0">'+(ui.login&&!sessUser?"Με το email και τον κωδικό σου.":"Μία φορά μόνο. Από εδώ και πέρα μαζεύεις και σφραγίδες.")+'</p>'+regForm("Εγγραφή και συνέχεια")+'</div>';
   el.innerHTML=h;
@@ -562,7 +579,7 @@ async function boot(){
   if(!CFG.url||!CFG.key||!window.supabase){bootErr="Η σύνδεση με τη βάση δεν έχει ρυθμιστεί ακόμα.";show();return}
   sb=window.supabase.createClient(CFG.url,CFG.key);
   sb.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){ui.recover=true;if(location.hash!=="#card")location.hash="#card";else show()}});
-  try{await Promise.all([loadMenu(),loadPromos(),loadMe()]);ready=true;await loadMyOrders()}
+  try{await Promise.all([loadMenu(),loadPromos(),loadMe(),loadSettings()]);renderStatus();ready=true;await loadMyOrders()}
   catch(e){bootErr="Ο κατάλογος δεν φορτώθηκε. Έλεγξε τη σύνδεσή σου και ξαναφόρτωσε τη σελίδα."}
   renderBadge();route();
 }
