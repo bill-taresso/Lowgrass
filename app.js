@@ -8,7 +8,7 @@ var NEXT={new:"making",making:"ready",ready:"done"};
 var NEXTLBL={new:"Ξεκίνα",making:"Έτοιμη",ready:"Παραδόθηκε"};
 var ERR={NO_SESSION:"Η σύνδεση έληξε. Ξαναφόρτωσε τη σελίδα.",NO_PROFILE:"Χρειάζεται εγγραφή πριν την παραγγελία.",BAD_NAME:"Γράψε το όνομά σου.",BAD_PHONE:"Το κινητό θέλει 10 έως 15 ψηφία.",BAD_EMAIL:"Το email δεν φαίνεται σωστό.",ITEM_UNAVAILABLE:"Κάποιο είδος δεν είναι διαθέσιμο αυτή τη στιγμή. Βγάλ' το από το καλάθι.",TOO_MANY_OPEN:"Έχεις ήδη 5 ανοιχτές παραγγελίες.",BAD_CART:"Το καλάθι είναι άδειο ή πολύ μεγάλο.",NOT_STAFF:"Ο λογαριασμός δεν έχει πρόσβαση στο ταμείο.",ORDER_CLOSED:"Η παραγγελία έχει ήδη κλείσει.","Invalid login":"Λάθος email ή κωδικός.","already registered":"Υπάρχει ήδη λογαριασμός με αυτό το email. Πάτα «Έχω ήδη λογαριασμό».","Password should be":"Ο κωδικός θέλει τουλάχιστον 6 χαρακτήρες.","Email not confirmed":"Το email δεν έχει επιβεβαιωθεί ακόμα.","not authorized":"Η αποστολή email δεν έχει ρυθμιστεί ακόμα. Ζήτα νέο κωδικό στο ταμείο.","Error sending":"Το email δεν στάλθηκε. Δοκίμασε ξανά σε λίγο.","should be different":"Ο νέος κωδικός πρέπει να είναι διαφορετικός από τον παλιό.","rate limit":"Πολλές προσπάθειες. Δοκίμασε ξανά σε λίγα λεπτά.","Signups not allowed":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα.","Anonymous sign-ins are disabled":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα."};
 
-var sb=null,me=null,ALL=[],MENU=[],CATS=[],PROMOS=[],myOrders=[],T={orders:[],customers:[]},cart=[],busy=false,ready=false,bootErr="";
+var sb=null,me=null,ALL=[],MENU=[],CATS=[],PROMOS=[],myOrders=[],T={orders:[],customers:[],mats:[],margins:[],recipes:[]},cart=[],busy=false,ready=false,bootErr="";
 var sessUser=null;
 function lastEmail(){try{return localStorage.getItem("lg_email")||""}catch(e){return""}}
 function keepEmail(e){try{localStorage.setItem("lg_email",e)}catch(x){}}
@@ -49,6 +49,11 @@ async function loadTameio(){
   if(ui.sub==="orders"){var d=new Date();d.setDate(d.getDate()-2);var r=await sb.from("orders").select("*").gte("created_at",d.toISOString()).order("created_at",{ascending:false}).limit(200);if(!r.error)T.orders=r.data}
   if(ui.sub==="customers"){var c=await sb.from("profiles").select("*").eq("is_staff",false).order("created_at",{ascending:false}).limit(5000);if(!c.error)T.customers=c.data}
   if(ui.sub==="promos")await loadPromos();
+  if(ui.sub==="mats"||ui.sub==="cost"){var mt=await sb.from("materials").select("*").order("name").limit(2000);if(!mt.error)T.mats=mt.data}
+  if(ui.sub==="cost"){
+    var pm=await sb.rpc("product_margins",{p_days:90});if(!pm.error)T.margins=pm.data;
+    var rl=await sb.from("recipe_lines").select("*").limit(5000);if(!rl.error)T.recipes=rl.data;
+  }
   if(ui.sub==="menu"){var m=await sb.from("menu_items").select("*").order("sort");if(!m.error)ALL=m.data}
 }
 
@@ -237,7 +242,7 @@ function renderTameio(){
     return;
   }
   $("#subtabs").hidden=false;
-  document.querySelectorAll("#subtabs button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.sub===ui.sub)});
+  document.querySelectorAll("#subtabs button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.sub===ui.sub);if(b.dataset.admin)b.hidden=me.role!=="admin"});
   if(ui.sub==="orders"){
     var live=T.orders.filter(function(o){return NEXT[o.status]}).reverse(),old=T.orders.filter(function(o){return !NEXT[o.status]});
     var today=new Date().toDateString(),td=T.orders.filter(function(o){return new Date(o.created_at).toDateString()===today&&o.status!=="cancel"});
@@ -268,12 +273,90 @@ function renderTameio(){
       return '<div class="line"><label class="chk" style="flex:1;display:flex;gap:10px;align-items:center;min-width:0"><input type="checkbox" data-act="mActive" data-v="'+esc(m.id)+'" '+(m.active?"checked":"")+' style="width:20px;height:20px;flex:none;accent-color:var(--grass)"><span><b>'+esc(m.name)+'</b><br><span class="note">'+esc(m.cat)+'</span></span></label><b style="font-variant-numeric:tabular-nums;white-space:nowrap">'+eur(m.price)+'</b>'+(adm?'<button class="btn ghost small" data-act="itemEdit" data-v="'+esc(m.id)+'">Αλλαγή</button>':'')+'</div>';
     }).join("")+'</div>';
   }
+  if(ui.sub==="mats"&&me.role==="admin"){
+    var ch=T.mats.filter(function(m){return m.prev_price!=null&&Number(m.prev_price)!==Number(m.last_price)}).sort(function(a,b){return a.last_date<b.last_date?1:-1});
+    h+='<div class="panel"><h3>Αλλαγές τιμών αγοράς</h3>'+(ch.length?ch.slice(0,25).map(function(m){var d=pct(m.last_price,m.prev_price);
+      return '<div class="order"><div class="h"><b>'+esc(m.name)+'</b><span class="chip '+(d>0?"down":"up")+'">'+(d>0?"+":"")+d.toFixed(1).replace(".",",")+'%</span></div><div class="lines">'+eur(m.prev_price)+' → '+eur(m.last_price)+' ανά '+esc(m.unit)+' · '+fdate(m.last_date)+' · '+esc(m.supplier||"")+'</div></div>'}).join(""):'<p class="note">Καμία αλλαγή τιμής ακόμα.</p>')+'</div>';
+    h+='<div class="panel"><h3>Υλικά ('+T.mats.length+')</h3><p class="note" style="margin-top:0">Όρισε σε κάθε υλικό πόσες μονάδες συνταγής έχει μία μονάδα αγοράς, π.χ. σακούλα 1 κιλού = 1000 g. Έτσι βγαίνει σωστά το κόστος.</p><input type="text" id="mat-q" placeholder="Αναζήτηση υλικού ή προμηθευτή" value="'+esc(ui.matq||"")+'" style="width:100%;border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px"><div id="matList">'+matRows()+'</div></div>';
+  }
+  if(ui.sub==="cost"&&me.role==="admin"){
+    var withR=T.margins.filter(function(x){return x.lines>0&&x.margin_now!=null});
+    var avg=withR.length?withR.reduce(function(a,x){return a+Number(x.margin_now)},0)/withR.length:null;
+    h+='<div class="kpis"><div><b>'+withR.length+'/'+T.margins.length+'</b><span>Προϊόντα με συνταγή</span></div><div><b>'+(avg==null?"–":pc(avg))+'</b><span>Μέσο margin</span></div><div><b>'+withR.filter(function(x){return trend(x)==="down"}).length+'</b><span>Με πτωτικό margin</span></div></div>';
+    h+='<div class="panel"><h3>Κόστος και margin ανά προϊόν</h3><p class="note" style="margin-top:0">Το margin υπολογίζεται στην τιμή χωρίς ΦΠΑ, με τις τελευταίες τιμές αγοράς. Η τάση συγκρίνει με πριν από 90 ημέρες. Για προϊόντα με μεγέθη μετράει η βασική τιμή.</p>'+T.margins.map(function(x){
+      var t=trend(x),sg=suggest(x),body;
+      if(!x.lines)body='<span class="chip none">Χωρίς συνταγή</span>';
+      else body='<span class="chip '+(t==="down"?"down":t==="up"?"up":"")+'">'+pc(x.margin_now)+' · '+(t==="down"?"πτωτικό":t==="up"?"ανοδικό":"σταθερό")+'</span>';
+      return '<div class="order"><div class="h"><b>'+esc(x.name)+'</b>'+body+'</div><div class="lines">Τιμή '+eur(x.price)+(x.lines?' · κόστος '+eur(x.cost_now)+' · πριν 90 ημέρες '+pc(x.margin_then):'')+'</div>'+(sg?'<div class="lines" style="color:var(--warn);font-weight:600">Πρόταση: '+eur(sg)+' (+'+eur(sg-Number(x.price))+') για να γυρίσει το margin στο '+pc(x.margin_then)+'</div>':'')+'<div class="acts"><button class="btn ghost small" data-act="recipe" data-v="'+esc(x.menu_item_id)+'">'+(x.lines?"Συνταγή ("+x.lines+")":"Φτιάξε συνταγή")+'</button></div></div>';
+    }).join("")+'</div>';
+  }
   if(ui.sub==="qr"){
     h+='<div class="qrbox" id="qrBox"></div><div class="acts" style="justify-content:center"><button class="btn dark small" data-act="qrDl">Λήψη QR για εκτύπωση (PNG)</button></div><p class="note" style="text-align:center">Το QR ανοίγει: '+esc(menuUrl())+'</p>';
   }
   h+='<div class="acts" style="margin-top:16px"><button class="btn ghost small" data-act="staffOut">Αποσύνδεση προσωπικού</button></div>';
   el.innerHTML=h;
   if(ui.sub==="qr")drawQR();
+}
+function pct(a,b){return b>0?(Number(a)-Number(b))/Number(b)*100:0}
+function pc(v){return v==null?"–":(Number(v)*100).toFixed(1).replace(".",",")+"%"}
+function fdate(d){return d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):""}
+function trend(x){if(x.margin_now==null||x.margin_then==null)return"";var d=Number(x.margin_now)-Number(x.margin_then);return d<-0.01?"down":d>0.01?"up":"flat"}
+function suggest(x){
+  if(!x.lines||x.margin_now==null||x.margin_then==null)return 0;
+  var mt=Number(x.margin_then);if(mt-Number(x.margin_now)<0.02||mt>=1)return 0;
+  var g=Number(x.cost_now)/(1-mt)*(1+Number(x.vat)/100),r=Math.ceil(g*10-1e-9)/10;
+  return r>Number(x.price)?r:0;
+}
+function unitCost(m){return Number(m.last_price||0)/Number(m.content_qty||1)}
+function matRows(){
+  var q=(ui.matq||"").toLowerCase(),L=T.mats.filter(function(m){return !q||(m.name+" "+(m.supplier||"")).toLowerCase().indexOf(q)>=0});
+  L.sort(function(a,b){return (b.active-a.active)||a.name.localeCompare(b.name,"el")});
+  return L.length?L.map(function(m){
+    return '<div class="line"'+(m.active?'':' style="opacity:.5"')+'><div class="t"><b>'+esc(m.name)+'</b><span>'+esc(m.supplier||"")+' · '+eur(m.last_price||0)+' ανά '+esc(m.unit)+' · 1 '+esc(m.unit)+' = '+Number(m.content_qty)+' '+esc(m.recipe_unit||m.unit)+(m.active?'':' · εκτός συνταγών')+'</span></div><button class="btn ghost small" data-act="matEdit" data-v="'+m.id+'">Ρύθμιση</button></div>';
+  }).join(""):'<p class="note">Δεν βρέθηκε υλικό.</p>';
+}
+function openMat(id){
+  var m=T.mats.find(function(x){return String(x.id)===String(id)});if(!m)return;
+  $("#sheet").innerHTML='<h2 id="sheetTitle">Υλικό</h2><div class="note">'+esc(m.name)+'<br>'+eur(m.last_price||0)+' ανά '+esc(m.unit)+'</div><form class="form" data-form="mat" data-id="'+m.id+'" novalidate style="margin-top:12px">'
+    +'<label>Μονάδα συνταγής, π.χ. g, ml, τεμ, φέτα<input type="text" id="mt-unit" maxlength="12" value="'+esc(m.recipe_unit||m.unit)+'"></label>'
+    +'<label>Πόσες τέτοιες μονάδες έχει 1 '+esc(m.unit)+' αγοράς<input type="text" id="mt-qty" inputmode="decimal" value="'+String(Number(m.content_qty)).replace(".",",")+'"></label>'
+    +'<label class="chk"><input type="checkbox" id="mt-active" '+(m.active?"checked":"")+'><span>Χρησιμοποιείται σε συνταγές</span></label>'
+    +'<div class="err" id="mt-err" hidden></div><div class="foot2"><button class="btn ghost" type="button" data-x="1">Άκυρο</button><button class="btn" type="submit">Αποθήκευση</button></div></form>';
+  $("#sheetBg").hidden=false;$("#sheet").onclick=function(e){var b=e.target.closest("button");if(b&&b.dataset.x)closeSheet()};
+}
+async function saveMat(id){
+  var q=parseFloat($("#mt-qty").value.replace(",",".")),u=$("#mt-unit").value.trim(),er=$("#mt-err");
+  if(isNaN(q)||q<=0){er.textContent="Γράψε αριθμό μεγαλύτερο από το μηδέν.";er.hidden=false;return}
+  var r=await sb.from("materials").update({content_qty:q,recipe_unit:u||null,active:$("#mt-active").checked}).eq("id",id).select();
+  if(r.error||!r.data.length){er.textContent=r.error?errMsg(r.error):"Δεν αποθηκεύτηκε.";er.hidden=false;return}
+  closeSheet();await loadTameio();renderTameio();toast("Αποθηκεύτηκε");
+}
+function recipeOpts(q){
+  q=(q||"").toLowerCase();
+  return T.mats.filter(function(m){return m.active&&(!q||m.name.toLowerCase().indexOf(q)>=0)}).slice(0,60).map(function(m){return '<option value="'+m.id+'">'+esc(m.name)+' ('+esc(m.recipe_unit||m.unit)+')</option>'}).join("");
+}
+function openRecipe(pid){
+  var x=T.margins.find(function(z){return z.menu_item_id===pid});if(!x)return;
+  var L=T.recipes.filter(function(r){return r.menu_item_id===pid}),cost=0;
+  var rows=L.map(function(r){var m=T.mats.find(function(z){return z.id===r.material_id})||{name:";",unit:""},c=Number(r.qty)*unitCost(m);cost+=c;
+    return '<div class="line"><div class="t"><b>'+esc(m.name)+'</b><span>'+String(Number(r.qty)).replace(".",",")+' '+esc(m.recipe_unit||m.unit)+' · '+eur(c)+'</span></div><button class="btn ghost small" type="button" data-rm="'+r.id+'">Αφαίρεση</button></div>'}).join("");
+  var net=Number(x.price)/(1+Number(x.vat)/100);
+  $("#sheet").innerHTML='<h2 id="sheetTitle">Συνταγή</h2><div class="note">'+esc(x.name)+' · τιμή '+eur(x.price)+' · χωρίς ΦΠΑ '+eur(net)+'</div>'
+    +'<div class="panel" style="margin-top:10px">'+(rows||'<p class="note" style="margin:0">Δεν έχει υλικά ακόμα.</p>')+(L.length?'<div class="tot big"><span>Κόστος</span><span>'+eur(cost)+'</span></div><div class="tot"><span>Margin</span><span>'+pc(net>0?1-cost/net:null)+'</span></div>':'')+'</div>'
+    +'<form class="form" data-form="rline" data-id="'+esc(pid)+'" novalidate style="margin-top:12px"><label>Βρες υλικό<input type="text" id="rc-q" placeholder="γράψε μέρος του ονόματος"></label><label>Υλικό<select id="rc-mat">'+recipeOpts("")+'</select></label><label>Ποσότητα στη μονάδα συνταγής του υλικού<input type="text" id="rc-qty" inputmode="decimal"></label><div class="err" id="rc-err" hidden></div><div class="foot2"><button class="btn ghost" type="button" data-x="1">Κλείσιμο</button><button class="btn" type="submit">Προσθήκη υλικού</button></div></form>';
+  $("#sheetBg").hidden=false;
+  $("#sheet").onclick=async function(e){var b=e.target.closest("button");if(!b)return;
+    if(b.dataset.x){closeSheet();renderTameio()}
+    else if(b.dataset.rm){b.disabled=true;var r=await sb.from("recipe_lines").delete().eq("id",+b.dataset.rm);if(r.error){toast(errMsg(r.error));return}await loadTameio();openRecipe(pid)}
+  };
+}
+async function addRLine(pid){
+  var mid=+$("#rc-mat").value,q=parseFloat($("#rc-qty").value.replace(",",".")),er=$("#rc-err");
+  if(!mid){er.textContent="Διάλεξε υλικό.";er.hidden=false;return}
+  if(isNaN(q)||q<=0){er.textContent="Γράψε ποσότητα μεγαλύτερη από το μηδέν.";er.hidden=false;return}
+  var r=await sb.from("recipe_lines").upsert({menu_item_id:pid,material_id:mid,qty:q},{onConflict:"menu_item_id,material_id"}).select();
+  if(r.error||!r.data.length){er.textContent=r.error?errMsg(r.error):"Δεν αποθηκεύτηκε.";er.hidden=false;return}
+  await loadTameio();openRecipe(pid);
 }
 function openEdit(id){
   var m=id?ALL.find(function(x){return x.id===id}):{cat:"",name:"",descr:"",price:0,coffee:false},cats=[];
@@ -378,6 +461,8 @@ document.addEventListener("click",function(e){
   else if(a==="dec"){cart[v].qty--;if(cart[v].qty<1)cart.splice(v,1);saveCart();renderCart();renderBadge()}
   else if(a==="mode"||a==="when"){ui.note=($("#ord-note")||{}).value||"";ui[a]=v;renderCart()}
   else if(a==="place")place();
+  else if(a==="matEdit")openMat(v);
+  else if(a==="recipe")openRecipe(v);
   else if(a==="itemNew")openEdit(null);
   else if(a==="itemEdit")openEdit(v);
   else if(a==="st")staffDo(function(){return sb.rpc("set_order_status",{p_id:+b.dataset.no,p_status:v})});
@@ -426,8 +511,14 @@ document.addEventListener("submit",async function(e){
     else{await loadMe();if(!me||!me.is_staff){ui.regErr=ERR.NOT_STAFF;await sb.auth.signOut();me=null;sessUser=null}else{ui.regErr="";await loadTameio()}}
     busy=false;renderTameio();
   }
+  if(f==="mat"){busy=true;try{await saveMat(+e.target.dataset.id)}catch(x){toast(errMsg(x))}busy=false}
+  if(f==="rline"){busy=true;try{await addRLine(e.target.dataset.id)}catch(x){toast(errMsg(x))}busy=false}
   if(f==="item"){busy=true;try{await saveItem(e.target.dataset.id||null)}catch(x){toast(errMsg(x))}busy=false}
   if(f==="promo"){var t=$("#pr-title").value.trim(),x=$("#pr-text").value.trim();if(!t){toast("Γράψε έναν τίτλο");return}staffDo(function(){return sb.from("promos").insert({title:t,body:x})}).then(function(){toast("Το promo δημοσιεύτηκε")})}
+});
+document.addEventListener("input",function(e){
+  if(e.target.id==="mat-q"){ui.matq=e.target.value;var ml=$("#matList");if(ml)ml.innerHTML=matRows()}
+  if(e.target.id==="rc-q"){var rs=$("#rc-mat");if(rs)rs.innerHTML=recipeOpts(e.target.value)}
 });
 window.addEventListener("hashchange",route);
 

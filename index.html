@@ -214,6 +214,11 @@ button{cursor:pointer}
 .subtabs[hidden]{display:none}
 .subtabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .subtabs button{flex:none;border:0;border-radius:10px;padding:9px 14px;background:#e3ecd6;font-weight:600}
+.subtabs button[hidden]{display:none}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:#e3ecd6;color:var(--grass)}
+.chip.down{background:#f6ddd0;color:var(--warn)}
+.chip.up{background:#d9f2c7;color:#1f5d12}
+.chip.none{background:#eee;color:#666}
 .subtabs button[aria-pressed="true"]{background:var(--ink);color:#fff}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
 .kpis div{background:var(--card);border-radius:14px;padding:12px}
@@ -236,6 +241,8 @@ button{cursor:pointer}
       <button data-sub="customers" aria-pressed="false">Πελάτες</button>
       <button data-sub="promos" aria-pressed="false">Promo</button>
       <button data-sub="menu" aria-pressed="false">Κατάλογος</button>
+      <button data-sub="mats" data-admin="1" aria-pressed="false" hidden>Υλικά</button>
+      <button data-sub="cost" data-admin="1" aria-pressed="false" hidden>Κόστος και margin</button>
       <button data-sub="qr" aria-pressed="false">QR καταλόγου</button>
     </div>
     <div id="tameioBody"></div>

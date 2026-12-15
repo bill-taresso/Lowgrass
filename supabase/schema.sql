@@ -214,3 +214,9 @@ begin
 end $$;
 revoke execute on function public.set_item_active(text, boolean) from public, anon;
 grant execute on function public.set_item_active(text, boolean) to authenticated;
+
+-- 15/12/2026: υλικά, ιστορικό τιμών αγοράς, συνταγές και margin.
+-- Πίνακες materials, material_prices, recipe_lines, στήλη menu_items.vat και οι συναρτήσεις
+-- lg_refresh_material, lg_ingest_price, lg_price_as_of, lg_product_margins, product_margins
+-- εφαρμόστηκαν με το migration "materials_recipes_margins" στο project Low Grass.
+-- Τα υλικά και οι τιμές φορτώθηκαν από τα τιμολόγια του καταστήματος Low Grass στο Casino Shift Master.
