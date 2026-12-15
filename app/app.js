@@ -69,10 +69,10 @@ function addLine(id,sel){
 
 /* ---------- Αρχική ---------- */
 function promoHTML(){return PROMOS.filter(function(p){return p.active}).map(function(p){return '<div class="promo"><h3>'+esc(p.title)+'</h3><p>'+esc(p.body)+'</p></div>'}).join("")}
+function renderStatus(){var d=new Date().getDay(),open=d>=1&&d<=5,s=$("#status");s.textContent=open?"Ανοιχτά σήμερα":"Κλειστά σήμερα · ανοίγουμε Δευτέρα";s.classList.toggle("open",open)}
 function renderHome(){
   $("#homePromos").innerHTML='<div class="promo"><h3>5 καφέδες, ο 6ος δώρο</h3><p>Κάθε καφές που παραγγέλνεις από την εφαρμογή είναι μία σφραγίδα.</p></div>'+promoHTML();
-  var d=new Date().getDay(),open=d>=1&&d<=5,s=$("#status");
-  s.textContent=open?"Ανοιχτά σήμερα":"Κλειστά σήμερα · ανοίγουμε Δευτέρα";s.classList.toggle("open",open);
+  renderStatus();
 }
 
 /* ---------- Κατάλογος ---------- */
@@ -377,7 +377,7 @@ window.addEventListener("resize",sizeGrass);
 
 /* ---------- Εκκίνηση ---------- */
 async function boot(){
-  loadCart();renderBadge();route();sizeGrass();if(!still)requestAnimationFrame(loop);
+  loadCart();renderBadge();renderStatus();route();sizeGrass();if(!still)requestAnimationFrame(loop);
   if(!CFG.url||!CFG.key||!window.supabase){bootErr="Η σύνδεση με τη βάση δεν έχει ρυθμιστεί ακόμα.";show();return}
   sb=window.supabase.createClient(CFG.url,CFG.key);
   try{await Promise.all([loadMenu(),loadPromos(),loadMe()]);ready=true;await loadMyOrders()}
