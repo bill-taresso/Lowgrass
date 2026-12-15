@@ -6,7 +6,7 @@ var NOTES={"Σοκολάτα":"Όλες οι σοκολάτες σερβίρον
 var STATUS={new:"Ελήφθη",making:"Ετοιμάζεται",ready:"Έτοιμη",done:"Παραδόθηκε",cancel:"Ακυρώθηκε"};
 var NEXT={new:"making",making:"ready",ready:"done"};
 var NEXTLBL={new:"Ξεκίνα",making:"Έτοιμη",ready:"Παραδόθηκε"};
-var ERR={NO_SESSION:"Η σύνδεση έληξε. Ξαναφόρτωσε τη σελίδα.",NO_PROFILE:"Χρειάζεται εγγραφή πριν την παραγγελία.",BAD_NAME:"Γράψε το όνομά σου.",BAD_PHONE:"Το κινητό θέλει 10 έως 15 ψηφία.",BAD_EMAIL:"Το email δεν φαίνεται σωστό.",ITEM_UNAVAILABLE:"Κάποιο είδος δεν είναι διαθέσιμο αυτή τη στιγμή. Βγάλ' το από το καλάθι.",TOO_MANY_OPEN:"Έχεις ήδη 5 ανοιχτές παραγγελίες.",BAD_CART:"Το καλάθι είναι άδειο ή πολύ μεγάλο.",NOT_STAFF:"Ο λογαριασμός δεν έχει πρόσβαση στο ταμείο.",ORDER_CLOSED:"Η παραγγελία έχει ήδη κλείσει.","Invalid login":"Λάθος email ή κωδικός.","already registered":"Υπάρχει ήδη λογαριασμός με αυτό το email. Πάτα «Έχω ήδη λογαριασμό».","Password should be":"Ο κωδικός θέλει τουλάχιστον 6 χαρακτήρες.","Email not confirmed":"Το email δεν έχει επιβεβαιωθεί ακόμα.","rate limit":"Πολλές προσπάθειες. Δοκίμασε ξανά σε λίγα λεπτά.","Signups not allowed":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα.","Anonymous sign-ins are disabled":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα."};
+var ERR={NO_SESSION:"Η σύνδεση έληξε. Ξαναφόρτωσε τη σελίδα.",NO_PROFILE:"Χρειάζεται εγγραφή πριν την παραγγελία.",BAD_NAME:"Γράψε το όνομά σου.",BAD_PHONE:"Το κινητό θέλει 10 έως 15 ψηφία.",BAD_EMAIL:"Το email δεν φαίνεται σωστό.",ITEM_UNAVAILABLE:"Κάποιο είδος δεν είναι διαθέσιμο αυτή τη στιγμή. Βγάλ' το από το καλάθι.",TOO_MANY_OPEN:"Έχεις ήδη 5 ανοιχτές παραγγελίες.",BAD_CART:"Το καλάθι είναι άδειο ή πολύ μεγάλο.",NOT_STAFF:"Ο λογαριασμός δεν έχει πρόσβαση στο ταμείο.",ORDER_CLOSED:"Η παραγγελία έχει ήδη κλείσει.","Invalid login":"Λάθος email ή κωδικός.","already registered":"Υπάρχει ήδη λογαριασμός με αυτό το email. Πάτα «Έχω ήδη λογαριασμό».","Password should be":"Ο κωδικός θέλει τουλάχιστον 6 χαρακτήρες.","Email not confirmed":"Το email δεν έχει επιβεβαιωθεί ακόμα.","not authorized":"Η αποστολή email δεν έχει ρυθμιστεί ακόμα. Ζήτα νέο κωδικό στο ταμείο.","Error sending":"Το email δεν στάλθηκε. Δοκίμασε ξανά σε λίγο.","should be different":"Ο νέος κωδικός πρέπει να είναι διαφορετικός από τον παλιό.","rate limit":"Πολλές προσπάθειες. Δοκίμασε ξανά σε λίγα λεπτά.","Signups not allowed":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα.","Anonymous sign-ins are disabled":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα."};
 
 var sb=null,me=null,ALL=[],MENU=[],CATS=[],PROMOS=[],myOrders=[],T={orders:[],customers:[]},cart=[],busy=false,ready=false,bootErr="";
 var sessUser=null;
@@ -120,6 +120,7 @@ function regForm(btn){
     +'<label>Email<input type="email" id="lg-email" autocomplete="username" maxlength="120" value="'+esc(lastEmail())+'"></label>'
     +'<label>Κωδικός<input type="password" id="lg-pw" autocomplete="current-password" '+PW+'></label>'
     +err+'<button class="btn dark" type="submit">Σύνδεση</button>'
+    +'<button class="btn ghost small" type="button" data-act="forgot">Ξέχασα τον κωδικό μου</button>'
     +'<button class="btn ghost small" type="button" data-act="toReg">Δεν έχω λογαριασμό, θέλω εγγραφή</button></form>';
   return '<form class="form" data-form="reg" novalidate>'
     +'<label>Όνομα<input type="text" id="rg-name" autocomplete="given-name" maxlength="60" required></label>'
@@ -171,6 +172,7 @@ function orderNo(o){return "LG-"+String(o.id).padStart(4,"0")}
 function when(ts){return new Date(ts).toLocaleString("el-GR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}
 function renderCard(){
   var h="";
+  if(ui.recover){$("#cardBody").innerHTML='<div class="panel"><h3>Νέος κωδικός</h3><form class="form" data-form="newpw" novalidate><label>Γράψε νέο κωδικό, τουλάχιστον 6 χαρακτήρες<input type="password" id="np-pw" autocomplete="new-password" '+PW+'></label>'+(ui.regErr?'<div class="err">'+esc(ui.regErr)+'</div>':'')+'<button class="btn dark" type="submit">Αποθήκευση κωδικού</button></form></div>';return}
   if(me&&me.is_staff){$("#cardBody").innerHTML='<div class="panel"><p>Είσαι συνδεδεμένος ως προσωπικό.</p><a class="btn dark small" href="#tameio">Στο ταμείο</a></div>';return}
   if(!me){
     h='<div class="stampcard"><h2>5 καφέδες, ο 6ος δώρο</h2><div class="stamps">'+stampsHTML(0)+'</div><div>Γράψου για να αρχίσεις να μαζεύεις σφραγίδες.</div></div>'
@@ -386,6 +388,14 @@ document.addEventListener("click",function(e){
   else if(a==="csv")csvDownload();
   else if(a==="qrDl")qrDownload();
   else if(a==="toLogin"||a==="toReg"){ui.login=a==="toLogin";ui.regErr="";show()}
+  else if(a==="forgot"){
+    var fe=($("#lg-email")||{}).value||"";fe=fe.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fe)){ui.regErr="Γράψε πρώτα το email σου στο πεδίο.";show();return}
+    keepEmail(fe);b.disabled=true;
+    sb.auth.resetPasswordForEmail(fe,{redirectTo:location.origin+location.pathname}).then(function(r){
+      if(r.error){ui.regErr=errMsg(r.error);show()}else{ui.regErr="";show();toast("Σου στείλαμε email με σύνδεσμο για νέο κωδικό")}
+    });
+  }
   else if(a==="logout")sb.auth.signOut().then(function(){me=null;sessUser=null;myOrders=[];ui.login=true;show()});
   else if(a==="staffOut")sb.auth.signOut().then(function(){me=null;sessUser=null;renderTameio()});
 });
@@ -397,6 +407,12 @@ document.addEventListener("change",function(e){
 document.addEventListener("submit",async function(e){
   e.preventDefault();if(busy)return;var f=e.target.dataset.form;
   if(!sb){toast("Η σύνδεση με τη βάση δεν έχει ρυθμιστεί");return}
+  if(f==="newpw"){
+    var np=$("#np-pw").value;if(np.length<6){ui.regErr=ERR["Password should be"];show();return}
+    busy=true;var ur=await sb.auth.updateUser({password:np});busy=false;
+    if(ur.error){ui.regErr=errMsg(ur.error);show();return}
+    ui.recover=false;ui.regErr="";await loadMe();await loadMyOrders();show();toast("Ο κωδικός άλλαξε");
+  }
   if(f==="login"){busy=true;var em=$("#lg-email").value,okl=await doLogin();busy=false;show();if(okl)toast("Καλώς ήρθες ξανά");else{var le=$("#lg-email");if(le)le.value=em}}
   if(f==="reg"){
     busy=true;var keep={};e.target.querySelectorAll("input").forEach(function(i){keep[i.id]=i.type==="checkbox"?i.checked:i.value});
@@ -454,6 +470,7 @@ async function boot(){
   loadCart();renderBadge();renderStatus();route();sizeGrass();if(!still)requestAnimationFrame(loop);
   if(!CFG.url||!CFG.key||!window.supabase){bootErr="Η σύνδεση με τη βάση δεν έχει ρυθμιστεί ακόμα.";show();return}
   sb=window.supabase.createClient(CFG.url,CFG.key);
+  sb.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){ui.recover=true;if(location.hash!=="#card")location.hash="#card";else show()}});
   try{await Promise.all([loadMenu(),loadPromos(),loadMe()]);ready=true;await loadMyOrders()}
   catch(e){bootErr="Ο κατάλογος δεν φορτώθηκε. Έλεγξε τη σύνδεσή σου και ξαναφόρτωσε τη σελίδα."}
   renderBadge();route();
