@@ -44,9 +44,11 @@ button{cursor:pointer}
 
 <style>
 .top{background:var(--grass);color:#fff}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;padding-bottom:10px}
-.logo{display:block;width:84px;height:90px;margin:-6px 0 -6px -8px;background:#fff;-webkit-mask:url(logo.svg) center/contain no-repeat;mask:url(logo.svg) center/contain no-repeat}
-.status{font-size:13px;font-weight:600;display:flex;align-items:center;gap:7px}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:10px;padding-bottom:10px}
+.brand{display:flex;flex-direction:column;gap:6px;min-width:0}
+.brand b{font-family:var(--display);font-weight:800;font-size:clamp(44px,8vw,84px);line-height:.85;letter-spacing:.03em;color:#fff;text-transform:uppercase}
+.logo{display:block;flex:none;width:clamp(210px,36vw,380px);aspect-ratio:474/295;margin:0 0 0 -8px;background:#fff;-webkit-mask:url(logo-h.svg) center/contain no-repeat;mask:url(logo-h.svg) center/contain no-repeat}
+.status{font-size:clamp(13px,1.6vw,16px);font-weight:600;display:flex;align-items:center;gap:7px}
 .status::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--pink)}
 .status.open::before{background:var(--brand)}
 .demo{background:#fff3c9;color:#4d3b00;font-size:13px;text-align:center;padding:7px 14px}
@@ -91,7 +93,6 @@ button{cursor:pointer}
 <section id="v-home" class="view">
   <div class="hero">
     <div class="wrap">
-      <div class="hero-logo" role="img" aria-label="Low Grass"></div>
       <div class="eyebrow">Coffee · Brunch · Ceremonies</div>
       <h1>Παράγγειλε πριν φτάσεις στη <em>στοά</em>.</h1>
       <p>Ο καφές σου σε περιμένει έτοιμος στην είσοδο της Στοάς Κοραή. Στους 5 καφέδες από την εφαρμογή, τον 6ο τον κερνάμε εμείς.</p>
