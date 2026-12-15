@@ -1,0 +1,384 @@
+(function(){
+"use strict";
+var CFG=window.LG_CONFIG||{};
+var GOAL=5;
+var NOTES={"Σοκολάτα":"Όλες οι σοκολάτες σερβίρονται και κρύες χωρίς χρέωση.","Τσάι":"Ζεστό ή κρύο.","Σνακ":"Στο καθιστικό σερβίρονται με πράσινη σαλάτα."};
+var STATUS={new:"Ελήφθη",making:"Ετοιμάζεται",ready:"Έτοιμη",done:"Παραδόθηκε",cancel:"Ακυρώθηκε"};
+var NEXT={new:"making",making:"ready",ready:"done"};
+var NEXTLBL={new:"Ξεκίνα",making:"Έτοιμη",ready:"Παραδόθηκε"};
+var ERR={NO_SESSION:"Η σύνδεση έληξε. Ξαναφόρτωσε τη σελίδα.",NO_PROFILE:"Χρειάζεται εγγραφή πριν την παραγγελία.",BAD_NAME:"Γράψε το όνομά σου.",BAD_PHONE:"Το κινητό θέλει 10 έως 15 ψηφία.",BAD_EMAIL:"Το email δεν φαίνεται σωστό.",ITEM_UNAVAILABLE:"Κάποιο είδος δεν είναι διαθέσιμο αυτή τη στιγμή. Βγάλ' το από το καλάθι.",TOO_MANY_OPEN:"Έχεις ήδη 5 ανοιχτές παραγγελίες.",BAD_CART:"Το καλάθι είναι άδειο ή πολύ μεγάλο.",NOT_STAFF:"Ο λογαριασμός δεν έχει πρόσβαση στο ταμείο.",ORDER_CLOSED:"Η παραγγελία έχει ήδη κλείσει.","Invalid login":"Λάθος email ή κωδικός.","Anonymous sign-ins are disabled":"Οι εγγραφές δεν έχουν ενεργοποιηθεί ακόμα."};
+
+var sb=null,me=null,ALL=[],MENU=[],CATS=[],PROMOS=[],myOrders=[],T={orders:[],customers:[]},cart=[],busy=false,ready=false,bootErr="";
+var ui={mode:"take",when:"Το συντομότερο",note:"",sub:"orders",cat:"",regErr:"",view:"home"};
+
+function $(s){return document.querySelector(s)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function eur(n){return Number(n).toLocaleString("el-GR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €"}
+function item(id){return MENU.find(function(m){return m.id===id})}
+function errMsg(e){var m=(e&&e.message)||String(e||"");for(var k in ERR)if(m.indexOf(k)>=0)return ERR[k];return "Κάτι πήγε στραβά. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά."}
+var toastT;
+function toast(m){var t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},2800)}
+function loadCart(){try{cart=JSON.parse(localStorage.getItem("lg_cart")||"[]")||[]}catch(e){cart=[]}}
+function saveCart(){try{localStorage.setItem("lg_cart",JSON.stringify(cart))}catch(e){}}
+
+/* ---------- Δεδομένα ---------- */
+async function loadMenu(){
+  var r=await sb.from("menu_items").select("*").order("sort");if(r.error)throw r.error;
+  ALL=r.data;MENU=ALL.filter(function(m){return m.active});CATS=[];
+  MENU.forEach(function(m){if(CATS.indexOf(m.cat)<0)CATS.push(m.cat)});
+  if(CATS.indexOf(ui.cat)<0)ui.cat=CATS[0]||"";
+  cart=cart.filter(function(l){return item(l.id)});saveCart();
+}
+async function loadPromos(){var r=await sb.from("promos").select("*").order("created_at",{ascending:false});if(!r.error)PROMOS=r.data}
+async function loadMe(){
+  var s=await sb.auth.getSession(),u=s.data.session&&s.data.session.user;
+  if(!u){me=null;return}
+  var r=await sb.from("profiles").select("*").eq("id",u.id).maybeSingle();me=r.error?null:r.data;
+}
+async function loadMyOrders(){
+  if(!me||me.is_staff){myOrders=[];return}
+  var r=await sb.from("orders").select("*").eq("customer_id",me.id).order("created_at",{ascending:false}).limit(10);if(!r.error)myOrders=r.data;
+}
+async function loadTameio(){
+  if(!me||!me.is_staff)return;
+  if(ui.sub==="orders"){var d=new Date();d.setDate(d.getDate()-2);var r=await sb.from("orders").select("*").gte("created_at",d.toISOString()).order("created_at",{ascending:false}).limit(200);if(!r.error)T.orders=r.data}
+  if(ui.sub==="customers"){var c=await sb.from("profiles").select("*").eq("is_staff",false).order("created_at",{ascending:false}).limit(5000);if(!c.error)T.customers=c.data}
+  if(ui.sub==="promos")await loadPromos();
+  if(ui.sub==="menu"){var m=await sb.from("menu_items").select("*").order("sort");if(!m.error)ALL=m.data}
+}
+
+/* ---------- Καλάθι & επιβράβευση ---------- */
+function info(l){
+  var m=item(l.id);if(!m)return null;var extra=0,names=[];
+  (m.groups||[]).forEach(function(g,i){var c=g.c[(l.sel||[])[i]]||g.c[0];extra+=Number(c[1]);names.push(c[0])});
+  return{m:m,unit:Number(m.price)+extra,opts:names.join(", ")};
+}
+function cartCount(){return cart.reduce(function(a,l){return a+l.qty},0)}
+function totals(){
+  var sub=0,best=0,coffees=0;
+  cart.forEach(function(l){var x=info(l);if(!x)return;sub+=x.unit*l.qty;if(x.m.coffee){coffees+=l.qty;if(x.unit>best)best=x.unit}});
+  var free=(me&&!me.is_staff&&me.stamps>=GOAL&&coffees>0)?best:0;
+  return{sub:sub,free:free,total:sub-free,coffees:coffees};
+}
+function addLine(id,sel){
+  sel=sel||[];var k=id+"|"+sel.join(".");
+  var l=cart.find(function(x){return x.k===k});
+  if(l)l.qty=Math.min(20,l.qty+1);else cart.push({k:k,id:id,qty:1,sel:sel});
+  saveCart();renderBadge();toast(item(id).name+" στο καλάθι");
+}
+
+/* ---------- Αρχική ---------- */
+function promoHTML(){return PROMOS.filter(function(p){return p.active}).map(function(p){return '<div class="promo"><h3>'+esc(p.title)+'</h3><p>'+esc(p.body)+'</p></div>'}).join("")}
+function renderHome(){
+  $("#homePromos").innerHTML='<div class="promo"><h3>5 καφέδες, ο 6ος δώρο</h3><p>Κάθε καφές που παραγγέλνεις από την εφαρμογή είναι μία σφραγίδα.</p></div>'+promoHTML();
+  var d=new Date().getDay(),open=d>=1&&d<=5,s=$("#status");
+  s.textContent=open?"Ανοιχτά σήμερα":"Κλειστά σήμερα · ανοίγουμε Δευτέρα";s.classList.toggle("open",open);
+}
+
+/* ---------- Κατάλογος ---------- */
+function renderMenu(){
+  if(!ready){$("#menuList").innerHTML='<p class="note">'+(bootErr?esc(bootErr):"Φόρτωση καταλόγου…")+'</p>';return}
+  $("#cats").innerHTML=CATS.map(function(c){return '<button data-act="cat" data-v="'+esc(c)+'" aria-pressed="'+(ui.cat===c)+'">'+esc(c)+'</button>'}).join("");
+  $("#menuList").innerHTML=CATS.map(function(c,i){
+    return '<div class="cat" id="cat'+i+'"><h2>'+esc(c)+'</h2>'+(NOTES[c]?'<p class="note" style="margin:-4px 0 8px">'+NOTES[c]+'</p>':'')+MENU.filter(function(m){return m.cat===c}).map(function(m){
+      var from=(m.groups||[]).some(function(g){return g.c.some(function(x){return Number(x[1])>0})});
+      return '<div class="item"><div class="t"><b>'+esc(m.name)+'</b>'+(m.descr?'<span>'+esc(m.descr)+'</span>':'')+'</div><div class="p">'+(from?'από ':'')+eur(m.price)+'</div><button class="add" data-act="pick" data-v="'+esc(m.id)+'" aria-label="Προσθήκη: '+esc(m.name)+'">+</button></div>';
+    }).join("")+'</div>';
+  }).join("");
+}
+function openSheet(id){
+  var m=item(id),G=m.groups||[];
+  if(!G.length){addLine(id);return}
+  var sel=G.map(function(g){return g.d||0});
+  function extra(){return G.reduce(function(a,g,i){return a+Number(g.c[sel[i]][1])},0)}
+  function draw(){
+    var h='<h2 id="sheetTitle">'+esc(m.name)+'</h2><div class="note">'+eur(Number(m.price)+extra())+'</div>';
+    G.forEach(function(g,i){h+='<div class="grp"><b>'+esc(g.l)+'</b><div class="seg three">'+g.c.map(function(x,n){return '<button data-g="'+i+'" data-n="'+n+'" aria-pressed="'+(sel[i]===n)+'">'+esc(x[0])+'</button>'}).join("")+'</div></div>'});
+    h+='<div class="foot2"><button class="btn ghost" data-x="1">Άκυρο</button><button class="btn" data-ok="1">Στο καλάθι</button></div>';
+    $("#sheet").innerHTML=h;
+  }
+  draw();$("#sheetBg").hidden=false;
+  $("#sheet").onclick=function(e){
+    var b=e.target.closest("button");if(!b)return;
+    if(b.dataset.g){sel[+b.dataset.g]=+b.dataset.n;draw()}
+    else if(b.dataset.x)closeSheet();
+    else if(b.dataset.ok){addLine(id,sel.slice());closeSheet()}
+  };
+}
+function closeSheet(){$("#sheetBg").hidden=true}
+
+/* ---------- Εγγραφή ---------- */
+function regForm(btn){
+  return '<form class="form" data-form="reg" novalidate>'
+    +'<label>Όνομα<input type="text" id="rg-name" autocomplete="given-name" maxlength="60"></label>'
+    +'<label>Κινητό<input type="tel" id="rg-phone" autocomplete="tel" inputmode="tel" placeholder="69…"></label>'
+    +'<label>Email<input type="email" id="rg-email" autocomplete="email" maxlength="120"></label>'
+    +'<label class="chk"><input type="checkbox" id="rg-mail"><span>Θέλω να λαμβάνω προσφορές και νέα του Low Grass με email.</span></label>'
+    +'<label class="chk"><input type="checkbox" id="rg-sms"><span>Θέλω να λαμβάνω προσφορές με SMS ή Viber.</span></label>'
+    +'<label class="chk"><input type="checkbox" id="rg-terms"><span>Συμφωνώ να χρησιμοποιηθούν τα στοιχεία μου για τις παραγγελίες και την κάρτα επιβράβευσης, όπως γράφει η <a href="#privacy">ενημέρωση απορρήτου</a>.</span></label>'
+    +(ui.regErr?'<div class="err">'+esc(ui.regErr)+'</div>':'')
+    +'<button class="btn dark" type="submit">'+btn+'</button></form>';
+}
+function normPhone(p){return String(p).replace(/[^\d+]/g,"")}
+async function doReg(){
+  var n=$("#rg-name").value.trim(),p=normPhone($("#rg-phone").value),e=$("#rg-email").value.trim().toLowerCase();
+  if(!n){ui.regErr=ERR.BAD_NAME;return false}
+  if(!/^\+?\d{10,15}$/.test(p)){ui.regErr=ERR.BAD_PHONE;return false}
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){ui.regErr=ERR.BAD_EMAIL;return false}
+  if(!$("#rg-terms").checked){ui.regErr="Τσέκαρε τη συγκατάθεση για να συνεχίσεις.";return false}
+  var cm=$("#rg-mail").checked,cs=$("#rg-sms").checked;
+  try{
+    var s=await sb.auth.getSession();
+    if(!s.data.session){var a=await sb.auth.signInAnonymously();if(a.error)throw a.error}
+    var r=await sb.rpc("save_profile",{p_name:n,p_phone:p,p_email:e,p_c_email:cm,p_c_sms:cs});if(r.error)throw r.error;
+    me=r.data;ui.regErr="";return true;
+  }catch(x){ui.regErr=errMsg(x);return false}
+}
+
+/* ---------- Κάρτα ---------- */
+function linesText(o){return (o.lines||[]).map(function(l){return l.qty+"× "+l.name+(l.opts?" ("+l.opts+")":"")}).join(" · ")}
+function stClass(s){return s==="ready"?"s-ready":s==="done"?"s-done":s==="cancel"?"s-cancel":""}
+function stampsHTML(n){
+  var h="";for(var i=1;i<=GOAL;i++)h+='<div class="stamp'+(i<=n?" on":"")+'">'+i+'</div>';
+  return h+'<div class="stamp gift'+(n>=GOAL?" on":"")+'">ΔΩΡΟ</div>';
+}
+function orderNo(o){return "LG-"+String(o.id).padStart(4,"0")}
+function when(ts){return new Date(ts).toLocaleString("el-GR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}
+function renderCard(){
+  var h="";
+  if(me&&me.is_staff){$("#cardBody").innerHTML='<div class="panel"><p>Είσαι συνδεδεμένος ως προσωπικό.</p><a class="btn dark small" href="#tameio">Στο ταμείο</a></div>';return}
+  if(!me){
+    h='<div class="stampcard"><h2>5 καφέδες, ο 6ος δώρο</h2><div class="stamps">'+stampsHTML(0)+'</div><div>Γράψου για να αρχίσεις να μαζεύεις σφραγίδες.</div></div>'
+     +'<div class="panel"><h3>Εγγραφή</h3>'+regForm("Φτιάξε την κάρτα μου")+'</div>';
+    $("#cardBody").innerHTML=h;return;
+  }
+  var n=Math.min(me.stamps,GOAL),left=GOAL-n;
+  h='<div class="stampcard"><h2>Γεια σου, '+esc(me.name)+'</h2><div class="stamps">'+stampsHTML(me.stamps)+'</div><div>'
+    +(left>0?'Ακόμα <b>'+left+'</b> '+(left===1?'καφές':'καφέδες')+' μέχρι τον δωρεάν.':'<b>Ο επόμενος καφές σου είναι δώρο.</b> Θα αφαιρεθεί αυτόματα στο καλάθι.')
+    +'</div></div>';
+  var pr=promoHTML();if(pr)h+='<div class="promo-list">'+pr+'</div>';
+  h+='<div class="panel"><h3>Οι παραγγελίες μου</h3>'+(myOrders.length?myOrders.map(function(o){
+    return '<div class="order"><div class="h"><b>'+orderNo(o)+'</b><span class="st '+stClass(o.status)+'">'+STATUS[o.status]+'</span></div><div class="lines">'+esc(linesText(o))+'</div><div class="lines">'+eur(o.total)+' · '+when(o.created_at)+'</div></div>';
+  }).join(""):'<p class="note">Δεν έχεις κάνει ακόμα παραγγελία.</p><a class="btn small" href="#menu">Στον κατάλογο</a>')+'</div>';
+  h+='<div class="panel"><h3>Τα στοιχεία μου</h3><div>'+esc(me.phone)+' · '+esc(me.email)+'</div>'
+    +'<div class="form" style="margin-top:10px"><label class="chk"><input type="checkbox" id="opt-mail" data-act="consent" '+(me.consent_email?"checked":"")+'><span>Προσφορές με email</span></label>'
+    +'<label class="chk"><input type="checkbox" id="opt-sms" data-act="consent" '+(me.consent_sms?"checked":"")+'><span>Προσφορές με SMS ή Viber</span></label></div>'
+    +'<p class="note">Η κάρτα σου είναι δεμένη με αυτή τη συσκευή. Αν αλλάξεις κινητό, πες μας στο ταμείο να μεταφέρουμε τις σφραγίδες.</p></div>';
+  $("#cardBody").innerHTML=h;
+}
+
+/* ---------- Καλάθι ---------- */
+function renderBadge(){var n=cartCount(),b=$("#cartBadge");b.textContent=n;b.hidden=!n}
+function renderCart(){
+  var el=$("#cartBody");
+  if(!cart.length){el.innerHTML='<div class="empty"><p>Το καλάθι είναι άδειο.</p><a class="btn" href="#menu">Στον κατάλογο</a></div>';return}
+  var t=totals();
+  var h='<div class="panel">'+cart.map(function(l,i){var x=info(l);if(!x)return"";
+    return '<div class="line"><div class="t"><b>'+esc(x.m.name)+'</b>'+(x.opts?'<span>'+esc(x.opts)+'</span>':'')+'</div><div class="qty"><button data-act="dec" data-v="'+i+'" aria-label="Λιγότερο">−</button><b>'+l.qty+'</b><button data-act="inc" data-v="'+i+'" aria-label="Περισσότερο">+</button></div><div style="min-width:64px;text-align:right;font-variant-numeric:tabular-nums">'+eur(x.unit*l.qty)+'</div></div>';
+  }).join("")+'</div>';
+  h+='<div class="panel"><div class="tot"><span>Σύνολο ειδών</span><span>'+eur(t.sub)+'</span></div>'
+    +(t.free?'<div class="tot free"><span>6ος καφές δώρο</span><span>−'+eur(t.free)+'</span></div>':'')
+    +'<div class="tot big"><span>Πληρωτέο</span><span>'+eur(t.total)+'</span></div>'
+    +(me&&!t.free&&t.coffees?'<p class="note">Με αυτή την παραγγελία παίρνεις '+t.coffees+' '+(t.coffees===1?'σφραγίδα':'σφραγίδες')+'.</p>':'')+'</div>';
+  h+='<div class="panel form"><div><b>Πώς το θέλεις;</b><div class="seg" style="margin-top:6px"><button data-act="mode" data-v="take" aria-pressed="'+(ui.mode==="take")+'">Take away</button><button data-act="mode" data-v="sit" aria-pressed="'+(ui.mode==="sit")+'">Θα καθίσω</button></div></div>'
+    +'<div><b>Πότε περνάς;</b><div class="seg three" style="margin-top:6px">'+["Το συντομότερο","Σε 10 λεπτά","Σε 20 λεπτά"].map(function(w){return '<button data-act="when" data-v="'+w+'" aria-pressed="'+(ui.when===w)+'">'+w+'</button>'}).join("")+'</div></div>'
+    +'<label>Σχόλιο<textarea id="ord-note" rows="2" maxlength="200" placeholder="π.χ. χωρίς καπάκι">'+esc(ui.note)+'</textarea></label></div>';
+  if(me&&me.is_staff)h+='<div class="panel"><p class="note">Είσαι συνδεδεμένος ως προσωπικό. Οι παραγγελίες γίνονται από λογαριασμό πελάτη.</p></div>';
+  else if(me)h+='<div class="panel"><p style="margin:0 0 10px">Παραγγελία ως <b>'+esc(me.name)+'</b>. Πληρώνεις στο ταμείο όταν παραλάβεις.</p>'+(ui.regErr?'<div class="err" style="margin-bottom:8px">'+esc(ui.regErr)+'</div>':'')+'<button class="btn dark" style="width:100%" data-act="place">Στείλε την παραγγελία · '+eur(t.total)+'</button></div>';
+  else h+='<div class="panel"><h3>Γράψου για να παραγγείλεις</h3><p class="note" style="margin-top:0">Μία φορά μόνο. Από εδώ και πέρα μαζεύεις και σφραγίδες.</p>'+regForm("Εγγραφή και συνέχεια")+'</div>';
+  el.innerHTML=h;
+}
+async function place(){
+  if(busy||!me||!cart.length)return;busy=true;
+  ui.note=($("#ord-note")||{}).value||"";
+  try{
+    var r=await sb.rpc("place_order",{p_lines:cart.map(function(l){return{id:l.id,qty:l.qty,sel:l.sel||[]}}),p_mode:ui.mode,p_pickup:ui.when,p_note:ui.note});
+    if(r.error)throw r.error;
+    cart=[];saveCart();ui.note="";ui.regErr="";renderBadge();
+    await Promise.all([loadMe(),loadMyOrders()]);
+    toast("Η παραγγελία "+orderNo(r.data)+" στάλθηκε");location.hash="#card";renderCard();
+  }catch(e){ui.regErr=errMsg(e);await loadMenu().catch(function(){});renderCart()}
+  busy=false;
+}
+
+/* ---------- Ταμείο ---------- */
+function renderTameio(){
+  var el=$("#tameioBody"),h="";
+  if(!me||!me.is_staff){
+    $("#subtabs").hidden=true;
+    el.innerHTML='<div class="panel"><h3>Σύνδεση προσωπικού</h3><form class="form" data-form="staff" novalidate><label>Email<input type="email" id="st-email" autocomplete="username"></label><label>Κωδικός<input type="password" id="st-pw" autocomplete="current-password" style="border:2px solid var(--line);border-radius:12px;padding:11px 12px;width:100%"></label>'+(ui.regErr?'<div class="err">'+esc(ui.regErr)+'</div>':'')+'<button class="btn dark" type="submit">Σύνδεση</button></form></div>';
+    return;
+  }
+  $("#subtabs").hidden=false;
+  document.querySelectorAll("#subtabs button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.sub===ui.sub)});
+  if(ui.sub==="orders"){
+    var live=T.orders.filter(function(o){return NEXT[o.status]}).reverse(),old=T.orders.filter(function(o){return !NEXT[o.status]});
+    var today=new Date().toDateString(),td=T.orders.filter(function(o){return new Date(o.created_at).toDateString()===today&&o.status!=="cancel"});
+    h+='<div class="kpis"><div><b>'+live.length+'</b><span>Σε εξέλιξη</span></div><div><b>'+td.length+'</b><span>Σήμερα</span></div><div><b>'+eur(td.reduce(function(a,o){return a+Number(o.total)},0))+'</b><span>Τζίρος εφαρμογής σήμερα</span></div></div>';
+    h+='<div class="panel"><h3>Σε εξέλιξη</h3>'+(live.length?live.map(function(o){
+      return '<div class="order"><div class="h"><b>'+orderNo(o)+' · '+esc(o.customer_name)+' · '+esc(o.customer_phone)+'</b><span class="st '+stClass(o.status)+'">'+STATUS[o.status]+'</span></div>'
+        +'<div class="lines">'+esc(linesText(o))+'</div><div class="lines">'+(o.mode==="take"?"Take away":"Θα καθίσει")+' · '+esc(o.pickup)+' · '+when(o.created_at)+' · '+eur(o.total)+(o.free_used?' · 1 καφές δώρο':'')+(o.note?' · «'+esc(o.note)+'»':'')+'</div>'
+        +'<div class="acts"><button class="btn dark small" data-act="st" data-no="'+o.id+'" data-v="'+NEXT[o.status]+'">'+NEXTLBL[o.status]+'</button><button class="btn ghost small" data-act="st" data-no="'+o.id+'" data-v="cancel">Ακύρωση</button></div></div>';
+    }).join(""):'<p class="note">Καμία παραγγελία αυτή τη στιγμή. Η λίστα ανανεώνεται μόνη της.</p>')+'</div>';
+    if(old.length)h+='<div class="panel"><h3>Ιστορικό 2 ημερών</h3>'+old.slice(0,40).map(function(o){return '<div class="order"><div class="h"><b>'+orderNo(o)+' · '+esc(o.customer_name)+'</b><span class="st '+stClass(o.status)+'">'+STATUS[o.status]+'</span></div><div class="lines">'+esc(linesText(o))+' · '+eur(o.total)+'</div></div>'}).join("")+'</div>';
+  }
+  if(ui.sub==="customers"){
+    var C=T.customers,ml=C.filter(function(c){return c.consent_email}),sm=C.filter(function(c){return c.consent_sms});
+    h+='<div class="kpis"><div><b>'+C.length+'</b><span>Εγγεγραμμένοι</span></div><div><b>'+ml.length+'</b><span>Δέχονται email</span></div><div><b>'+sm.length+'</b><span>Δέχονται SMS</span></div></div>';
+    h+='<div class="panel"><h3>Πελάτες</h3>'+(C.length?'<div class="acts" style="margin:0 0 10px"><button class="btn dark small" data-act="csv">Λήψη λίστας (CSV)</button><button class="btn ghost small" data-act="copyMail">Αντιγραφή email</button><button class="btn ghost small" data-act="copySms">Αντιγραφή κινητών</button></div><p class="note">Η αντιγραφή παίρνει μόνο όσους έχουν δώσει συγκατάθεση. Το CSV έχει στήλες συγκατάθεσης για εισαγωγή σε Mailchimp.</p><textarea id="copyOut" rows="3" style="width:100%;border:2px solid var(--line);border-radius:12px;padding:10px" hidden readonly></textarea><div class="tbl"><table><thead><tr><th>Όνομα</th><th>Κινητό</th><th>Email</th><th>Email ΟΚ</th><th>SMS ΟΚ</th><th>Σφραγίδες</th><th>Δώρα</th><th>Εγγραφή</th></tr></thead><tbody>'
+      +C.map(function(c){return '<tr><td>'+esc(c.name)+'</td><td>'+esc(c.phone)+'</td><td>'+esc(c.email)+'</td><td>'+(c.consent_email?"Ναι":"Όχι")+'</td><td>'+(c.consent_sms?"Ναι":"Όχι")+'</td><td>'+c.stamps+'</td><td>'+c.free_redeemed+'</td><td>'+new Date(c.created_at).toLocaleDateString("el-GR")+'</td></tr>'}).join("")
+      +'</tbody></table></div>':'<p class="note">Δεν υπάρχουν ακόμα εγγραφές. Κάθε πελάτης που γράφεται για να παραγγείλει εμφανίζεται εδώ.</p>')+'</div>';
+  }
+  if(ui.sub==="promos"){
+    h+='<div class="panel"><h3>Νέο promo</h3><form class="form" data-form="promo"><label>Τίτλος<input type="text" id="pr-title" maxlength="40" placeholder="π.χ. Δευτέρα με cookie δώρο"></label><label>Κείμενο<textarea id="pr-text" rows="2" maxlength="140"></textarea></label><button class="btn dark" type="submit">Δημοσίευση στην εφαρμογή</button></form><p class="note">Εμφανίζεται αμέσως στην αρχική και στην κάρτα κάθε πελάτη.</p></div>';
+    h+='<div class="panel"><h3>Όλα τα promo</h3><div class="order"><div class="h"><b>5 καφέδες, ο 6ος δώρο</b><span class="st">Μόνιμο</span></div></div>'+PROMOS.map(function(p){return '<div class="order"><div class="h"><b>'+esc(p.title)+'</b><span class="st '+(p.active?"":"s-done")+'">'+(p.active?"Ενεργό":"Κλειστό")+'</span></div><div class="lines">'+esc(p.body)+'</div><div class="acts"><button class="btn ghost small" data-act="prToggle" data-v="'+p.id+'">'+(p.active?"Κλείσιμο":"Άνοιγμα")+'</button><button class="btn ghost small" data-act="prDel" data-v="'+p.id+'">Διαγραφή</button></div></div>'}).join("")+'</div>';
+  }
+  if(ui.sub==="menu"){
+    h+='<div class="panel"><h3>Διαθεσιμότητα και τιμές</h3><p class="note" style="margin-top:0">Ξετσέκαρε ό,τι τελείωσε για να μη φαίνεται στον κατάλογο. Η τιμή αλλάζει μόλις βγεις από το πεδίο.</p>'+ALL.map(function(m){
+      return '<div class="line"><label class="chk" style="flex:1;display:flex;gap:10px;align-items:center"><input type="checkbox" data-act="mActive" data-v="'+esc(m.id)+'" '+(m.active?"checked":"")+' style="width:20px;height:20px;accent-color:var(--grass)"><span><b>'+esc(m.name)+'</b><br><span class="note">'+esc(m.cat)+'</span></span></label><input type="number" step="0.1" min="0" inputmode="decimal" data-act="mPrice" data-v="'+esc(m.id)+'" value="'+Number(m.price).toFixed(2)+'" aria-label="Τιμή: '+esc(m.name)+'" style="width:84px;border:2px solid var(--line);border-radius:10px;padding:8px;text-align:right"></div>';
+    }).join("")+'</div>';
+  }
+  if(ui.sub==="qr"){
+    h+='<div class="qrbox" id="qrBox"></div><div class="acts" style="justify-content:center"><button class="btn dark small" data-act="qrDl">Λήψη QR για εκτύπωση (PNG)</button></div><p class="note" style="text-align:center">Το QR ανοίγει: '+esc(menuUrl())+'</p>';
+  }
+  h+='<div class="acts" style="margin-top:16px"><button class="btn ghost small" data-act="staffOut">Αποσύνδεση προσωπικού</button></div>';
+  el.innerHTML=h;
+  if(ui.sub==="qr")drawQR();
+}
+function menuUrl(){return location.origin+location.pathname+"#menu"}
+function makeQR(){var q=window.qrcode(0,"M");q.addData(menuUrl());q.make();return q}
+function drawQR(){
+  var box=$("#qrBox");if(!box)return;
+  try{var q=makeQR(),n=q.getModuleCount(),p="";
+    for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))p+="M"+(c+2)+" "+(r+2)+"h1v1h-1z";
+    box.innerHTML='<div class="cap">Σκάναρε για κατάλογο<br>και παραγγελία</div><svg viewBox="0 0 '+(n+4)+' '+(n+4)+'" role="img" aria-label="QR code καταλόγου"><rect width="100%" height="100%" fill="#fff"/><path d="'+p+'" fill="#14522e"/></svg><div class="note">low grass · Πανεπιστημίου 25</div>';
+  }catch(e){box.innerHTML='<p class="err">Το QR δεν μπόρεσε να δημιουργηθεί.</p>'}
+}
+function download(name,href){var a=document.createElement("a");a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function qrDownload(){
+  var q=makeQR(),n=q.getModuleCount(),s=24,m=4,cv=document.createElement("canvas");cv.width=cv.height=(n+m*2)*s;
+  var x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.fillStyle="#14522e";
+  for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))x.fillRect((c+m)*s,(r+m)*s,s,s);
+  download("low-grass-qr.png",cv.toDataURL("image/png"));
+}
+function csvDownload(){
+  function q(v){return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'}
+  var rows=[["Name","Phone","Email","Email consent","SMS consent","Stamps","Free coffees","Joined"]].concat(T.customers.map(function(c){return[c.name,c.phone,c.email,c.consent_email?"yes":"no",c.consent_sms?"yes":"no",c.stamps,c.free_redeemed,c.created_at.slice(0,10)]}));
+  var url=URL.createObjectURL(new Blob(["﻿"+rows.map(function(r){return r.map(q).join(",")}).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+  download("low-grass-pelates.csv",url);setTimeout(function(){URL.revokeObjectURL(url)},5000);
+}
+function copy(list){
+  var txt=list.join(", "),out=$("#copyOut");
+  if(!list.length){toast("Κανείς δεν έχει δώσει συγκατάθεση ακόμα");return}
+  function fb(){out.hidden=false;out.value=txt;out.select();toast("Επίλεξε και αντίγραψε το κείμενο")}
+  try{navigator.clipboard.writeText(txt).then(function(){toast("Αντιγράφηκαν "+list.length)},fb)}catch(e){fb()}
+}
+async function staffDo(fn){try{var r=await fn();if(r&&r.error)throw r.error;await loadTameio();renderTameio()}catch(e){toast(errMsg(e))}}
+
+/* ---------- Πλοήγηση & συμβάντα ---------- */
+var VIEWS=["home","menu","card","cart","tameio","privacy"];
+var RENDER={home:renderHome,menu:renderMenu,card:renderCard,cart:renderCart,tameio:renderTameio,privacy:function(){}};
+function show(){RENDER[ui.view]()}
+async function route(){
+  var v=(location.hash||"#home").slice(1);if(VIEWS.indexOf(v)<0)v="home";
+  ui.view=v;ui.regErr="";
+  VIEWS.forEach(function(x){$("#v-"+x).hidden=x!==v});
+  document.querySelectorAll(".tabs a").forEach(function(a){if(a.dataset.tab===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  show();window.scrollTo(0,0);if(v==="home")setTimeout(sizeGrass,0);
+  if(!ready)return;
+  try{
+    if(v==="card"){await Promise.all([loadMe(),loadMyOrders(),loadPromos()]);if(ui.view===v)show()}
+    if(v==="tameio"){await loadTameio();if(ui.view===v)show()}
+    if(v==="home"){await loadPromos();if(ui.view===v)show()}
+  }catch(e){}
+}
+document.addEventListener("click",function(e){
+  if(e.target.id==="sheetBg"){closeSheet();return}
+  var sbt=e.target.closest("#subtabs button");if(sbt){ui.sub=sbt.dataset.sub;renderTameio();loadTameio().then(renderTameio);return}
+  var b=e.target.closest("[data-act]");if(!b||b.tagName==="INPUT")return;
+  var a=b.dataset.act,v=b.dataset.v;
+  if(a==="cat"){ui.cat=v;renderMenu();var t=document.getElementById("cat"+CATS.indexOf(v));if(t)window.scrollTo(0,t.getBoundingClientRect().top+window.scrollY-56)}
+  else if(a==="pick")openSheet(v);
+  else if(a==="inc"){cart[v].qty=Math.min(20,cart[v].qty+1);saveCart();renderCart();renderBadge()}
+  else if(a==="dec"){cart[v].qty--;if(cart[v].qty<1)cart.splice(v,1);saveCart();renderCart();renderBadge()}
+  else if(a==="mode"||a==="when"){ui.note=($("#ord-note")||{}).value||"";ui[a]=v;renderCart()}
+  else if(a==="place")place();
+  else if(a==="st")staffDo(function(){return sb.rpc("set_order_status",{p_id:+b.dataset.no,p_status:v})});
+  else if(a==="prToggle"){var p=PROMOS.find(function(x){return String(x.id)===v});staffDo(function(){return sb.from("promos").update({active:!p.active}).eq("id",p.id)})}
+  else if(a==="prDel")staffDo(function(){return sb.from("promos").delete().eq("id",+v)});
+  else if(a==="copyMail")copy(T.customers.filter(function(c){return c.consent_email}).map(function(c){return c.email}));
+  else if(a==="copySms")copy(T.customers.filter(function(c){return c.consent_sms}).map(function(c){return c.phone}));
+  else if(a==="csv")csvDownload();
+  else if(a==="qrDl")qrDownload();
+  else if(a==="staffOut")sb.auth.signOut().then(function(){me=null;renderTameio()});
+});
+document.addEventListener("change",function(e){
+  var a=e.target.dataset&&e.target.dataset.act,v=e.target.dataset&&e.target.dataset.v;
+  if(a==="consent"&&me){sb.rpc("set_consent",{p_c_email:$("#opt-mail").checked,p_c_sms:$("#opt-sms").checked}).then(function(r){if(r.error)toast(errMsg(r.error));else{me=r.data;toast("Αποθηκεύτηκε")}})}
+  if(a==="mActive")staffDo(function(){return sb.from("menu_items").update({active:e.target.checked}).eq("id",v)}).then(loadMenu);
+  if(a==="mPrice"){var n=parseFloat(String(e.target.value).replace(",","."));if(isNaN(n)||n<0){toast("Η τιμή δεν είναι σωστή");return}staffDo(function(){return sb.from("menu_items").update({price:n}).eq("id",v)}).then(loadMenu)}
+});
+document.addEventListener("submit",async function(e){
+  e.preventDefault();if(busy)return;var f=e.target.dataset.form;
+  if(!sb){toast("Η σύνδεση με τη βάση δεν έχει ρυθμιστεί");return}
+  if(f==="reg"){
+    busy=true;var keep={};e.target.querySelectorAll("input").forEach(function(i){keep[i.id]=i.type==="checkbox"?i.checked:i.value});
+    var ok=await doReg();busy=false;show();
+    if(ok){toast("Καλώς ήρθες στο Low Grass");loadMyOrders()}
+    else for(var id in keep){var el=document.getElementById(id);if(el){if(el.type==="checkbox")el.checked=keep[id];else el.value=keep[id]}}
+  }
+  if(f==="staff"){
+    busy=true;var r=await sb.auth.signInWithPassword({email:$("#st-email").value.trim(),password:$("#st-pw").value});
+    if(r.error)ui.regErr=errMsg(r.error);
+    else{await loadMe();if(!me||!me.is_staff){ui.regErr=ERR.NOT_STAFF;await sb.auth.signOut();me=null}else{ui.regErr="";await loadTameio()}}
+    busy=false;renderTameio();
+  }
+  if(f==="promo"){var t=$("#pr-title").value.trim(),x=$("#pr-text").value.trim();if(!t){toast("Γράψε έναν τίτλο");return}staffDo(function(){return sb.from("promos").insert({title:t,body:x})}).then(function(){toast("Το promo δημοσιεύτηκε")})}
+});
+window.addEventListener("hashchange",route);
+
+/* Αυτόματη ανανέωση: ταμείο κάθε 8'', κάρτα πελάτη όσο υπάρχει ανοιχτή παραγγελία */
+var lastSig="";
+setInterval(async function(){
+  if(!ready||document.hidden||busy)return;
+  try{
+    if(ui.view==="tameio"&&me&&me.is_staff&&ui.sub==="orders"){
+      await loadTameio();var sig=T.orders.map(function(o){return o.id+o.status}).join();
+      if(sig!==lastSig){var grew=lastSig&&T.orders.length&&sig.split(",").length>lastSig.split(",").length;lastSig=sig;renderTameio();if(grew)toast("Νέα παραγγελία")}
+    }
+    if(ui.view==="card"&&me&&!me.is_staff&&myOrders.some(function(o){return NEXT[o.status]})){
+      var before=myOrders.map(function(o){return o.status}).join();await loadMyOrders();
+      if(myOrders.map(function(o){return o.status}).join()!==before){await loadMe();renderCard();var rd=myOrders.find(function(o){return o.status==="ready"});if(rd)toast("Η παραγγελία "+orderNo(rd)+" είναι έτοιμη")}
+    }
+  }catch(e){}
+},8000);
+
+/* ---------- Χορτάρι ---------- */
+var gc=$("#grass"),gx=gc.getContext("2d"),blades=[],GW=0,GH=0,still=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function sizeGrass(){
+  var r=gc.getBoundingClientRect();if(!r.width)return;
+  var d=Math.min(window.devicePixelRatio||1,2),seed=7;
+  function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+  GW=r.width;GH=r.height;gc.width=GW*d;gc.height=GH*d;gx.setTransform(d,0,0,d,0,0);blades=[];
+  for(var x=-6;x<GW+6;x+=2.5+rnd()*3)blades.push({x:x,h:GH*(.3+rnd()*.7),w:2.5+rnd()*3,ph:rnd()*6.28,lean:(rnd()-.5)*16,col:rnd()<.05?"#ff8ac0":["#1d7a3c","#2c9a4c","#3fae5c","#64c97d"][Math.floor(rnd()*4)]});
+  drawGrass(0);
+}
+function drawGrass(t){
+  gx.clearRect(0,0,GW,GH);
+  for(var i=0;i<blades.length;i++){var b=blades[i],sw=Math.sin(t/1500+b.ph+b.x/110)*5,tx=b.x+b.lean+sw,ty=GH-b.h;
+    gx.fillStyle=b.col;gx.beginPath();gx.moveTo(b.x-b.w/2,GH);gx.quadraticCurveTo(b.x+b.lean*.2,GH-b.h*.5,tx,ty);gx.quadraticCurveTo(b.x+b.lean*.2+b.w,GH-b.h*.45,b.x+b.w/2,GH);gx.fill()}
+}
+function loop(t){if(ui.view==="home")drawGrass(t);requestAnimationFrame(loop)}
+window.addEventListener("resize",sizeGrass);
+
+/* ---------- Εκκίνηση ---------- */
+async function boot(){
+  loadCart();renderBadge();route();sizeGrass();if(!still)requestAnimationFrame(loop);
+  if(!CFG.url||!CFG.key||!window.supabase){bootErr="Η σύνδεση με τη βάση δεν έχει ρυθμιστεί ακόμα.";show();return}
+  sb=window.supabase.createClient(CFG.url,CFG.key);
+  try{await Promise.all([loadMenu(),loadPromos(),loadMe()]);ready=true;await loadMyOrders()}
+  catch(e){bootErr="Ο κατάλογος δεν φορτώθηκε. Έλεγξε τη σύνδεσή σου και ξαναφόρτωσε τη σελίδα."}
+  renderBadge();route();
+}
+boot();
+})();
